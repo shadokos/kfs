@@ -20,6 +20,7 @@ const max_entries = sysv.arg_max / @sizeOf(usize);
 fn collect(arr: [*:null]const ?[*:0]const u8) Errno![]const []const u8 {
     var len: usize = 0;
     while (arr[len] != null) : (len += 1) {
+        std.log.debug("args: {s}", .{arr[len].?});
         if (len == max_entries) return Errno.E2BIG;
     }
 
@@ -28,22 +29,22 @@ fn collect(arr: [*:null]const ?[*:0]const u8) Errno![]const []const u8 {
     return out;
 }
 
-fn is_interpreted(inode : *INode) Errno!bool {
-    var buffer : [2]u8 = undefined;
-    var file = try inode.open(.{.read = true});
+fn is_interpreted(inode: *INode) Errno!bool {
+    var buffer: [2]u8 = undefined;
+    var file = try inode.open(.{ .read = true });
     const ret = try file.pread(0, buffer[0..2]) == 2 and
         std.mem.eql(u8, buffer[0..2], "#!");
     try file.close();
     return ret;
 }
 
-fn get_interpreter_args(tnode : *TNode, buffer : []u8, path : [*:0]const u8, base_argv : []const []const u8) Errno![][]const u8 {
-    const file = try tnode.inode.open(.{.read = true});
+fn get_interpreter_args(inode: *INode, buffer: []u8, path: [*:0]const u8, base_argv: []const []const u8) Errno![][]const u8 {
+    const file = try inode.open(.{ .read = true });
     const size = try file.pread(2, buffer[0..]);
     const slice = buffer[0..size];
     const line = std.mem.sliceTo(slice, '\n');
 
-    var args :std.ArrayList([]const u8) = .{};
+    var args: std.ArrayList([]const u8) = .{};
     errdefer allocator.free(args.items);
 
     var iterator = std.mem.splitScalar(u8, line, ' ');
@@ -56,12 +57,12 @@ fn get_interpreter_args(tnode : *TNode, buffer : []u8, path : [*:0]const u8, bas
     return args.items;
 }
 
-pub fn do(path: [*:0]const u8, argv: [*:null]const ?[*:0]const u8, envp: [*:null]const ?[*:0]const u8) Errno!void {
-    var buffer :[100]u8 = undefined;
-    const tnode = try vfs.resolve_final(std.mem.span(path));
-    errdefer tnode.release();
+pub fn do(location : @import("../task/io.zig").Location, argv: [*:null]const ?[*:0]const u8, envp: [*:null]const ?[*:0]const u8) Errno!void {
+    var buffer: [100]u8 = undefined;
+    var inode = try scheduler.get_current_task().io().resolve(location);
+    errdefer inode.release();
 
-    if (tnode.inode.mode.type != .Regular) {
+    if (inode.mode.type != .Regular) {
         return Errno.EACCES;
     }
 
@@ -70,20 +71,15 @@ pub fn do(path: [*:0]const u8, argv: [*:null]const ?[*:0]const u8, envp: [*:null
     const envp_slices = try collect(envp);
     errdefer allocator.free(envp_slices);
 
-    const task = scheduler.get_current_task();
-
-    for (task.files.files[0..], 0..) |opt_f,i| {
-        if (opt_f) |f| {
-            if (f.options.close_on_exec) {
-                try task.files.remove(@intCast(i));
-            }
-        }
-    }
-
-    var inode = tnode.inode.get_ref();
-    if (try is_interpreted(tnode.inode)) {
-        argv_slices = try get_interpreter_args(tnode, buffer[0..], path, argv_slices,);
+    if (try is_interpreted(inode)) {
+        argv_slices = try get_interpreter_args(
+            inode,
+            buffer[0..],
+            std.mem.span(location.path),
+            argv_slices,
+        );
         const interpreter_tnode = try vfs.resolve(argv_slices[0]);
+        inode.release();
         inode = interpreter_tnode.inode.get_ref();
         interpreter_tnode.release();
     }
@@ -94,7 +90,6 @@ pub fn do(path: [*:0]const u8, argv: [*:null]const ?[*:0]const u8, envp: [*:null
     // kernel stack this frame lives on. Release what we own now, no defer would ever run.
     allocator.free(envp_slices);
     allocator.free(argv_slices);
-    tnode.release();
     inode.release();
 
     scheduler.get_current_task().commit_exec(req);

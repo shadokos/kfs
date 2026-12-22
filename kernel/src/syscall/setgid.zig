@@ -2,9 +2,9 @@ pub const Id = 66;
 const scheduler = @import("../task/scheduler.zig");
 const Task = @import("../task/task.zig").TaskDescriptor;
 
-pub fn do(gid : Task.Gid) !void {
+pub fn do(gid: Task.Gid) !void {
     const task = scheduler.get_current_task();
-    if (task.euid == 0) {
+    if (task.euid != .Root) {
         task.gid = gid;
         task.egid = gid;
         task.sgid = gid;

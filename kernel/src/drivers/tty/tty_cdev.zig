@@ -102,14 +102,16 @@ fn ioctl(file: *File, request: u32, arg: usize) File.Error.ioctl!usize {
 
     switch (@as(control.Request, @enumFromInt(request))) {
         .TCGETS => {
-            const out: *termios.abi.Termios = @ptrFromInt(arg);
-            out.* = termios.to_abi(terminal_.config);
+            const out: ?*termios.termios = @ptrFromInt(arg);
+            if (out) |ptr| {
+                ptr.* = terminal_.config;
+            }
         },
         .TCSETS, .TCSETSW, .TCSETSF => |request_| {
             try job_control.check_control(terminal_, scheduler.get_current_task());
-            const new: *const termios.abi.Termios = @ptrFromInt(arg);
+            const new: *const termios.termios = @ptrFromInt(arg);
             if (request_ == .TCSETSF) terminal_.input_buffer.clear();
-            terminal_.set_termios(termios.from_abi(new.*));
+            terminal_.set_termios(new.*);
         },
         .TCFLSH => {
             try job_control.check_control(terminal_, scheduler.get_current_task());

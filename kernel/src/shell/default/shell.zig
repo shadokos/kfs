@@ -12,7 +12,7 @@ pub fn on_init(shell: *Shell) void {
         42,
         colors.reset,
     }) catch {};
-    tty.get_tty().config.c_lflag.ECHOCTL = true;
+    tty.get_tty().config.lflag.ECHOCTL = true;
     cwd = @import("../../memory.zig").smallAlloc.allocator().dupe(u8, "/") catch unreachable;
 }
 

@@ -8,7 +8,7 @@ const FileSet = @import("../task/file_set.zig");
 pub fn do(oldfd: FileSet.Fd, newfd: FileSet.Fd) !FileSet.Fd {
     const file = try scheduler.get_current_task().files.get(oldfd);
     if (oldfd != newfd) {
-        try scheduler.get_current_task().files.set(newfd, file.get_ref());
+        try scheduler.get_current_task().files.set(newfd, file.get_ref(), .{});
     }
     return oldfd;
 }

@@ -48,7 +48,7 @@ int daylight;
 long timezone;
 // [0] holds normal time, [1] holds DST
 char *tzname[2];
-
+char trusdfsdfsadfasd[10000];
 static FutexLock __time_lock;
 
 // Function taken from musl
@@ -545,6 +545,7 @@ bool parse_tzfile(const char *tz) {
 // information might be missing from the tzinfo file
 void do_tzset(void) {
 	const char *tz = getenv("TZ");
+
 	if (tz == nullptr)
 		tz = "/etc/localtime";
 	if (*tz == '\0')
@@ -977,7 +978,11 @@ char *asctime_r(const struct tm *tm, char *buf) {
 	static char month_names[12][4] =
 		{ "Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct",
 		  "Nov", "Dec" };
-	sprintf(buf, "%.3s %.3s%3d %.2d:%.2d:%.2d %d\n",
+	if (tm->tm_wday < 0 || tm->tm_wday > sizeof(weekday_names) / sizeof(*weekday_names) || tm->tm_mon < 0 || tm->tm_mon > sizeof(month_names) / sizeof(*month_names)) {
+		errno = EOVERFLOW;
+		return nullptr;
+	}
+	int n = snprintf(buf, 26, "%.3s %.3s%3d %.2d:%.2d:%.2d %d",
 				 weekday_names[tm->tm_wday],
 				 month_names[tm->tm_mon],
 				 tm->tm_mday,
@@ -985,6 +990,10 @@ char *asctime_r(const struct tm *tm, char *buf) {
 				 tm->tm_min,
 				 tm->tm_sec,
 				 tm->tm_year + 1900);
+	if (n < 0 || n >= 26) {
+		errno = EOVERFLOW;
+		return nullptr;
+	}
 	return buf;
 }
 

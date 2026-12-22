@@ -27,12 +27,12 @@ pub fn create_task() !*TaskDescriptor {
             .root = hard_root,
             .cwd = hard_root,
             .session = try Session.create(pid),
-            .uid = 0,
-            .euid = 0,
-            .suid = 0,
-            .gid = 0,
-            .egid = 0,
-            .sgid = 0,
+            .uid = .Root,
+            .euid = .Root,
+            .suid = .Root,
+            .gid = @enumFromInt(0),
+            .egid = @enumFromInt(0),
+            .sgid = @enumFromInt(0),
         };
     } else {
         new_task.* = .{
@@ -93,7 +93,7 @@ pub fn destroy_task(pid: TaskDescriptor.Pid) !void {
 ///
 /// A terminal signals a group rather than a task: the control characters of
 /// POSIX 11.1.9 reach whichever job holds the terminal, not one process of it.
-pub fn send_signal_to_group(pgid: TaskDescriptor.Pid, sig: @import("signal.zig").siginfo_t) usize {
+pub fn send_signal_to_group(pgid: TaskDescriptor.Pid, sig: @import("signal.zig").Siginfo) usize {
     scheduler.enter_critical();
     defer scheduler.exit_critical();
 

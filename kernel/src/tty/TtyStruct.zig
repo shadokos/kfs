@@ -117,16 +117,16 @@ pub const Reader = std.io.GenericReader(*Self, ReadError, read);
 /// hardware yet. Only CR and LF are rewritten, so the runs between them go to
 /// the driver whole and a multibyte sequence is never cut in half.
 pub fn output(self: *Self, s: []const u8) void {
-    if (!self.config.c_oflag.OPOST) {
+    if (!self.config.oflag.OPOST) {
         _ = self.driver.write(self, s);
         return;
     }
 
     var start: usize = 0;
     for (s, 0..) |c, i| {
-        const replacement: []const u8 = if (self.config.c_oflag.ONLCR and c == '\n')
+        const replacement: []const u8 = if (self.config.oflag.ONLCR and c == '\n')
             "\r\n"
-        else if (self.config.c_oflag.OCRNL and c == '\r')
+        else if (self.config.oflag.OCRNL and c == '\r')
             "\n"
         else
             continue;
@@ -181,13 +181,13 @@ pub fn set_foreground_pgid(self: *Self, pgid: ?Pid) ?Pid {
 /// to the foreground group: it is the session that loses its terminal. CLOCAL
 /// means there is no carrier to lose.
 pub fn hangup(self: *Self) void {
-    if (self.config.c_cflag.CLOCAL) return;
+    if (self.config.cflag.CLOCAL) return;
 
     self.hung_up = true;
 
     if (self.session) |session| {
         if (@import("../task/task_set.zig").get_task_descriptor(session.sid)) |leader| {
-            leader.send_signal(signal.siginfo_t.init(.{ .kernel = .SIGHUP }));
+            leader.send_signal(signal.Siginfo.init(.{ .kernel = .SIGHUP }));
         }
     }
 
@@ -209,7 +209,7 @@ pub fn closed(self: *Self) void {
     self.drain();
     self.input_buffer.clear();
 
-    if (self.config.c_cflag.HUPCL) {
+    if (self.config.cflag.HUPCL) {
         if (self.driver.hangup) |f| f(self);
         self.hung_up = false;
     }

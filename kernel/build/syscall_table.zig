@@ -16,7 +16,7 @@ fn build_syscall_table(step: *std.Build.Step, _: std.Build.Step.MakeOptions) any
     defer iter.deinit();
 
     while (try iter.next()) |entry| {
-        if (entry.kind != .file) continue;
+        if (entry.kind != .file or !std.mem.endsWith(u8, entry.basename, ".zig") or entry.basename[0] == '.') continue;
         try output_file.deprecatedWriter().print("pub const {s} = @import(\"{s}/{s}\");\n", .{
             std.fs.path.stem(entry.basename), std.fs.path.basename(syscall_dir), entry.path,
         });

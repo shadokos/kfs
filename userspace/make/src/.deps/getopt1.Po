@@ -1,0 +1,25 @@
+src/getopt1.o: src/getopt1.c src/config.h src/../src/mkcustom.h \
+ lib/alloca.h \
+ /toolchain/usr/lib/gcc/i686-shadokos/16.2.0/include/stddef.h \
+ src/getopt.h /sysroot/usr/include/stdio.h \
+ /sysroot/usr/include/abi-bits/seek-whence.h \
+ /sysroot/usr/include/bits/null.h /sysroot/usr/include/bits/file.h \
+ /sysroot/usr/include/bits/size_t.h /sysroot/usr/include/mlibc-config.h \
+ /sysroot/usr/include/bits/ssize_t.h /sysroot/usr/include/bits/off_t.h \
+ /sysroot/usr/include/bits/types.h \
+ /sysroot/usr/include/bits/posix/posix_stdio.h
+src/config.h:
+src/../src/mkcustom.h:
+lib/alloca.h:
+/toolchain/usr/lib/gcc/i686-shadokos/16.2.0/include/stddef.h:
+src/getopt.h:
+/sysroot/usr/include/stdio.h:
+/sysroot/usr/include/abi-bits/seek-whence.h:
+/sysroot/usr/include/bits/null.h:
+/sysroot/usr/include/bits/file.h:
+/sysroot/usr/include/bits/size_t.h:
+/sysroot/usr/include/mlibc-config.h:
+/sysroot/usr/include/bits/ssize_t.h:
+/sysroot/usr/include/bits/off_t.h:
+/sysroot/usr/include/bits/types.h:
+/sysroot/usr/include/bits/posix/posix_stdio.h:

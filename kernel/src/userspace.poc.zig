@@ -3,6 +3,7 @@ const signal = @import("task/signal.zig");
 const userspace = @import("task/userspace.zig");
 const scheduler = @import("task/scheduler.zig");
 const TaskDescriptor = @import("task/task.zig").TaskDescriptor;
+const TaskIo = @import("task/io.zig");
 const VirtualSpace = @import("memory/virtual_space.zig").VirtualSpace;
 const RegionSet = @import("memory/region_set.zig").RegionSet;
 const regions = @import("memory/regions.zig");
@@ -48,7 +49,7 @@ fn poc_signal(id: u32) linksection(".userspace") callconv(.c) void {
     _ = syscall(.write, .{ 1, str, str.len });
 }
 
-fn poc_sigaction(id: u32, _: *signal.siginfo_t, _: *void) linksection(".userspace") callconv(.c) void {
+fn poc_sigaction(id: u32, _: *signal.Siginfo, _: *void) linksection(".userspace") callconv(.c) void {
     const str = " Signal handled with sigaction\n";
     const c = id + '0';
     _ = syscall(.write, .{ 1, &c, 1 });
@@ -145,7 +146,7 @@ export fn userland_mmap() linksection(".userspace") void {
     const addr: [*][4096]u8 = @ptrFromInt(@as(u32, @bitCast(syscall(.mmap, .{
         null,
         4096 * 3,
-        @import("syscall/mmap.zig").Prot{ .PROT_WRITE = true, .PROT_READ = true },
+        @import("syscall/mmap.zig").Prot{ .Write = true, .Read = true },
         @import("syscall/mmap.zig").Flags{ .anonymous = true, .privacy = .Private },
         0,
         0,
@@ -169,7 +170,7 @@ export fn userland_mmap() linksection(".userspace") void {
     _ = syscall(.mmap, .{
         @as(?*void, @ptrCast(&(addr[1]))),
         4096,
-        @import("syscall/mmap.zig").Prot{ .PROT_WRITE = true, .PROT_READ = true },
+        @import("syscall/mmap.zig").Prot{ .Write = true, .Read = true },
         @import("syscall/mmap.zig").Flags{ .anonymous = true, .privacy = .Private, .fixed = true },
         0,
         0,
@@ -188,7 +189,7 @@ export fn userland_mmap() linksection(".userspace") void {
     _ = syscall(.mprotect, .{
         @as(?*void, @ptrCast(&(addr[2]))),
         4096,
-        @import("syscall/mmap.zig").Prot{ .PROT_WRITE = false, .PROT_READ = false },
+        @import("syscall/mmap.zig").Prot{ .Write = false, .Read = false },
     });
 
     putstr("print pages\n");
@@ -308,7 +309,7 @@ export fn userland_io() linksection(".userspace") void {
             .create = true,
             .exclusive = true,
         },
-        open.Mode{},
+        TaskIo.Mode{},
     });
     putnbr(fd);
     putstr_fd(fd, "AAAAAAAAAAAAAAAAAAAAAA\n");
@@ -380,7 +381,7 @@ export fn userland_ctty() linksection(".userspace") void {
         putstr(" session ");
         putnbr(sid);
 
-        const fd = syscall(.open, .{ path.ptr, flags, open.Mode{} });
+        const fd = syscall(.open, .{ path.ptr, flags, TaskIo.Mode{} });
         putstr(" fd ");
         putnbr(fd);
 
@@ -411,7 +412,7 @@ export fn userland_ctty() linksection(".userspace") void {
     // A second session, to see whether the terminal came back.
     if (syscall(.fork, .{}) == 0) {
         _ = syscall(.setsid, .{});
-        const fd = syscall(.open, .{ path.ptr, flags, open.Mode{} });
+        const fd = syscall(.open, .{ path.ptr, flags, TaskIo.Mode{} });
 
         var owner: i32 = -1;
         const answer = syscall(.ioctl, .{ fd, TIOCGSID, &owner });
@@ -442,7 +443,7 @@ export fn userland_jobctl() linksection(".userspace") void {
     }
 
     _ = syscall(.setsid, .{});
-    _ = syscall(.open, .{ path.ptr, flags, open.Mode{} });
+    _ = syscall(.open, .{ path.ptr, flags, TaskIo.Mode{} });
 
     if (syscall(.fork, .{}) == 0) {
         // A group of its own is a background group.
@@ -458,7 +459,7 @@ export fn userland_jobctl() linksection(".userspace") void {
     }
 
     var status: u32 = 0;
-    const who = syscall(.waitpid, .{ -1, &status, wait.WaitOptions{ .WUNTRACED = true } });
+    const who = syscall(.waitpid, .{ -1, &status, wait.WaitOptions{ .Untraced = true } });
 
     putstr("child ");
     putnbr(who);

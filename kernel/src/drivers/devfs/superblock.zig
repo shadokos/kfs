@@ -44,7 +44,7 @@ pub fn init() Superblock {
             .no_suid = false,
         },
         .uuid = null,
-        .partition = undefined,
+        .partition = null,
         .vtable = &superblock_vtable,
         .cache = Superblock.InodeCache.init(memory.smallAlloc.allocator()),
     };
@@ -61,8 +61,8 @@ pub fn load_inode(superblock: *Superblock, vfs_ino: VfsInode.Ino) Superblock.Err
     const ino: Ino = @bitCast(vfs_ino);
     const ret = try Inode.create();
     ret.* = .{
-        .uid = 0,
-        .gid = 0,
+        .uid = @enumFromInt(0),
+        .gid = @enumFromInt(0),
         .hard_links = 1,
         .blocks = 0,
         .ino = vfs_ino,

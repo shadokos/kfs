@@ -52,6 +52,15 @@ pub fn build(b: *Builder) !void {
     const uninstall_syscall_table = @import("build/syscall_table.zig").uninstall_syscall_table_step(&context);
     _ = @import("build/qemu.zig").add_step_run(&context, install_disk_image);
 
+
+    const cp = context.builder.addObjCopy(kernel.artifact.getEmittedBin(), .{
+        .only_section = ".ABI",
+        .format = .bin,
+    });
+    const abi = context.builder.addInstallFile(cp.getOutput(), "abi.h");
+
+    b.getInstallStep().dependOn(&abi.step);
+
     // Dependencies
     kernel.step.dependOn(&themes.step);
     kernel.step.dependOn(syscall_table);

@@ -57,4 +57,9 @@ SECTIONS
 	}
 
  	kernel_end = . - 0xC0000000;
+
+ 	.ABI : {
+ 	    *(.ABI)
+		KEEP(*(.ABI))
+ 	}
 }

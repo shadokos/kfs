@@ -1,0 +1,183 @@
+src/expand.o: src/expand.c src/makeint.h src/config.h \
+ src/../src/mkcustom.h lib/alloca.h \
+ /toolchain/usr/lib/gcc/i686-shadokos/16.2.0/include/stddef.h \
+ src/gnumake.h /sysroot/usr/include/sys/types.h \
+ /sysroot/usr/include/mlibc-config.h \
+ /sysroot/usr/include/abi-bits/blkcnt_t.h \
+ /sysroot/usr/include/bits/types.h \
+ /sysroot/usr/include/abi-bits/blksize_t.h \
+ /sysroot/usr/include/bits/ansi/clock_t.h \
+ /sysroot/usr/include/abi-bits/clockid_t.h \
+ /sysroot/usr/include/abi-bits/dev_t.h \
+ /sysroot/usr/include/abi-bits/abi.h \
+ /toolchain/usr/lib/gcc/i686-shadokos/16.2.0/include/stdint.h \
+ /sysroot/usr/include/bits/ansi/time_t.h \
+ /sysroot/usr/include/bits/ansi/timespec.h \
+ /sysroot/usr/include/bits/off_t.h \
+ /sysroot/usr/include/abi-bits/fsblkcnt_t.h \
+ /sysroot/usr/include/abi-bits/fsfilcnt_t.h \
+ /sysroot/usr/include/abi-bits/gid_t.h \
+ /sysroot/usr/include/bits/posix/id_t.h \
+ /sysroot/usr/include/abi-bits/ino_t.h \
+ /sysroot/usr/include/abi-bits/mode_t.h \
+ /sysroot/usr/include/abi-bits/nlink_t.h \
+ /sysroot/usr/include/abi-bits/pid_t.h \
+ /sysroot/usr/include/bits/posix/pthread_t.h \
+ /sysroot/usr/include/bits/reclen_t.h /sysroot/usr/include/bits/size_t.h \
+ /sysroot/usr/include/bits/ssize_t.h \
+ /sysroot/usr/include/abi-bits/suseconds_t.h \
+ /sysroot/usr/include/bits/posix/timer_t.h \
+ /sysroot/usr/include/abi-bits/uid_t.h \
+ /sysroot/usr/include/bits/pthread_types.h \
+ /sysroot/usr/include/bits/pthread_attr_t.h \
+ /sysroot/usr/include/bits/pthread_sizes.h \
+ /sysroot/usr/include/abi-bits/fd_set.h /sysroot/usr/include/endian.h \
+ /sysroot/usr/include/sys/select.h /sysroot/usr/include/abi-bits/signal.h \
+ /sysroot/usr/include/abi-bits/sigval.h \
+ /sysroot/usr/include/abi-bits/sigset_t.h \
+ /sysroot/usr/include/abi-bits/sigevent.h \
+ /sysroot/usr/include/bits/threads.h /sysroot/usr/include/bits/cpu_set.h \
+ /sysroot/usr/include/bits/sigset_t.h /sysroot/usr/include/bits/timeval.h \
+ /sysroot/usr/include/sys/stat.h /sysroot/usr/include/bits/posix/stat.h \
+ /sysroot/usr/include/abi-bits/stat.h /sysroot/usr/include/signal.h \
+ /sysroot/usr/include/bits/posix/posix_signal.h \
+ /sysroot/usr/include/bits/glibc/glibc_signal.h \
+ /sysroot/usr/include/stdio.h /sysroot/usr/include/abi-bits/seek-whence.h \
+ /sysroot/usr/include/bits/null.h /sysroot/usr/include/bits/file.h \
+ /sysroot/usr/include/bits/posix/posix_stdio.h \
+ /sysroot/usr/include/ctype.h \
+ /sysroot/usr/include/bits/posix/posix_ctype.h \
+ /sysroot/usr/include/bits/posix/locale_t.h \
+ /sysroot/usr/include/sys/timeb.h /sysroot/usr/include/sys/time.h \
+ /sysroot/usr/include/bits/posix/posix_sys_time.h \
+ /sysroot/usr/include/abi-bits/time.h /sysroot/usr/include/time.h \
+ /sysroot/usr/include/bits/ansi/tm.h \
+ /sysroot/usr/include/bits/posix/posix_time.h \
+ /sysroot/usr/include/errno.h /sysroot/usr/include/abi-bits/errno.h \
+ /sysroot/usr/include/unistd.h /sysroot/usr/include/abi-bits/access.h \
+ /toolchain/usr/lib/gcc/i686-shadokos/16.2.0/include/limits.h \
+ /toolchain/usr/lib/gcc/i686-shadokos/16.2.0/include/syslimits.h \
+ /sysroot/usr/include/limits.h /sysroot/usr/include/abi-bits/limits.h \
+ /sysroot/usr/include/abi-bits/sig-limits.h \
+ /sysroot/usr/include/sys/param.h /sysroot/usr/include/stdlib.h \
+ /sysroot/usr/include/abi-bits/wait.h /sysroot/usr/include/bits/wchar_t.h \
+ /sysroot/usr/include/bits/bsd/bsd_stdlib.h \
+ /sysroot/usr/include/bits/posix/posix_stdlib.h \
+ /sysroot/usr/include/bits/glibc/glibc_stdlib.h \
+ /sysroot/usr/include/string.h /sysroot/usr/include/strings.h \
+ /sysroot/usr/include/bits/posix/posix_string.h \
+ /sysroot/usr/include/bits/glibc/glibc_string.h \
+ /sysroot/usr/include/inttypes.h /sysroot/usr/include/locale.h \
+ /sysroot/usr/include/bits/locale.h \
+ /sysroot/usr/include/bits/locale-internals.h \
+ /sysroot/usr/include/bits/posix/posix_locale.h src/gettext.h lib/glob.h \
+ /sysroot/usr/include/assert.h \
+ /sysroot/usr/include/bits/glibc/glibc_assert.h src/commands.h \
+ src/debug.h src/filedef.h src/hash.h src/job.h src/output.h \
+ src/variable.h src/rule.h
+src/makeint.h:
+src/config.h:
+src/../src/mkcustom.h:
+lib/alloca.h:
+/toolchain/usr/lib/gcc/i686-shadokos/16.2.0/include/stddef.h:
+src/gnumake.h:
+/sysroot/usr/include/sys/types.h:
+/sysroot/usr/include/mlibc-config.h:
+/sysroot/usr/include/abi-bits/blkcnt_t.h:
+/sysroot/usr/include/bits/types.h:
+/sysroot/usr/include/abi-bits/blksize_t.h:
+/sysroot/usr/include/bits/ansi/clock_t.h:
+/sysroot/usr/include/abi-bits/clockid_t.h:
+/sysroot/usr/include/abi-bits/dev_t.h:
+/sysroot/usr/include/abi-bits/abi.h:
+/toolchain/usr/lib/gcc/i686-shadokos/16.2.0/include/stdint.h:
+/sysroot/usr/include/bits/ansi/time_t.h:
+/sysroot/usr/include/bits/ansi/timespec.h:
+/sysroot/usr/include/bits/off_t.h:
+/sysroot/usr/include/abi-bits/fsblkcnt_t.h:
+/sysroot/usr/include/abi-bits/fsfilcnt_t.h:
+/sysroot/usr/include/abi-bits/gid_t.h:
+/sysroot/usr/include/bits/posix/id_t.h:
+/sysroot/usr/include/abi-bits/ino_t.h:
+/sysroot/usr/include/abi-bits/mode_t.h:
+/sysroot/usr/include/abi-bits/nlink_t.h:
+/sysroot/usr/include/abi-bits/pid_t.h:
+/sysroot/usr/include/bits/posix/pthread_t.h:
+/sysroot/usr/include/bits/reclen_t.h:
+/sysroot/usr/include/bits/size_t.h:
+/sysroot/usr/include/bits/ssize_t.h:
+/sysroot/usr/include/abi-bits/suseconds_t.h:
+/sysroot/usr/include/bits/posix/timer_t.h:
+/sysroot/usr/include/abi-bits/uid_t.h:
+/sysroot/usr/include/bits/pthread_types.h:
+/sysroot/usr/include/bits/pthread_attr_t.h:
+/sysroot/usr/include/bits/pthread_sizes.h:
+/sysroot/usr/include/abi-bits/fd_set.h:
+/sysroot/usr/include/endian.h:
+/sysroot/usr/include/sys/select.h:
+/sysroot/usr/include/abi-bits/signal.h:
+/sysroot/usr/include/abi-bits/sigval.h:
+/sysroot/usr/include/abi-bits/sigset_t.h:
+/sysroot/usr/include/abi-bits/sigevent.h:
+/sysroot/usr/include/bits/threads.h:
+/sysroot/usr/include/bits/cpu_set.h:
+/sysroot/usr/include/bits/sigset_t.h:
+/sysroot/usr/include/bits/timeval.h:
+/sysroot/usr/include/sys/stat.h:
+/sysroot/usr/include/bits/posix/stat.h:
+/sysroot/usr/include/abi-bits/stat.h:
+/sysroot/usr/include/signal.h:
+/sysroot/usr/include/bits/posix/posix_signal.h:
+/sysroot/usr/include/bits/glibc/glibc_signal.h:
+/sysroot/usr/include/stdio.h:
+/sysroot/usr/include/abi-bits/seek-whence.h:
+/sysroot/usr/include/bits/null.h:
+/sysroot/usr/include/bits/file.h:
+/sysroot/usr/include/bits/posix/posix_stdio.h:
+/sysroot/usr/include/ctype.h:
+/sysroot/usr/include/bits/posix/posix_ctype.h:
+/sysroot/usr/include/bits/posix/locale_t.h:
+/sysroot/usr/include/sys/timeb.h:
+/sysroot/usr/include/sys/time.h:
+/sysroot/usr/include/bits/posix/posix_sys_time.h:
+/sysroot/usr/include/abi-bits/time.h:
+/sysroot/usr/include/time.h:
+/sysroot/usr/include/bits/ansi/tm.h:
+/sysroot/usr/include/bits/posix/posix_time.h:
+/sysroot/usr/include/errno.h:
+/sysroot/usr/include/abi-bits/errno.h:
+/sysroot/usr/include/unistd.h:
+/sysroot/usr/include/abi-bits/access.h:
+/toolchain/usr/lib/gcc/i686-shadokos/16.2.0/include/limits.h:
+/toolchain/usr/lib/gcc/i686-shadokos/16.2.0/include/syslimits.h:
+/sysroot/usr/include/limits.h:
+/sysroot/usr/include/abi-bits/limits.h:
+/sysroot/usr/include/abi-bits/sig-limits.h:
+/sysroot/usr/include/sys/param.h:
+/sysroot/usr/include/stdlib.h:
+/sysroot/usr/include/abi-bits/wait.h:
+/sysroot/usr/include/bits/wchar_t.h:
+/sysroot/usr/include/bits/bsd/bsd_stdlib.h:
+/sysroot/usr/include/bits/posix/posix_stdlib.h:
+/sysroot/usr/include/bits/glibc/glibc_stdlib.h:
+/sysroot/usr/include/string.h:
+/sysroot/usr/include/strings.h:
+/sysroot/usr/include/bits/posix/posix_string.h:
+/sysroot/usr/include/bits/glibc/glibc_string.h:
+/sysroot/usr/include/inttypes.h:
+/sysroot/usr/include/locale.h:
+/sysroot/usr/include/bits/locale.h:
+/sysroot/usr/include/bits/locale-internals.h:
+/sysroot/usr/include/bits/posix/posix_locale.h:
+src/gettext.h:
+lib/glob.h:
+/sysroot/usr/include/assert.h:
+/sysroot/usr/include/bits/glibc/glibc_assert.h:
+src/commands.h:
+src/debug.h:
+src/filedef.h:
+src/hash.h:
+src/job.h:
+src/output.h:
+src/variable.h:
+src/rule.h:

@@ -1,6 +1,6 @@
 diff --color -ru a/bfd/config.bfd b/bfd/config.bfd
---- a/bfd/config.bfd	2026-09-08 15:32:58.616529003 +0200
-+++ b/bfd/config.bfd	2026-09-08 15:32:38.928661634 +0200
+--- a/bfd/config.bfd	2026-07-26 01:00:00.000000000 +0200
++++ b/bfd/config.bfd	2026-12-06 23:01:14.237959990 +0100
 @@ -596,7 +596,7 @@
  	targ_cflags=-DOLD_FREEBSD_ABI_LABEL ;;
      esac
@@ -11,8 +11,8 @@ diff --color -ru a/bfd/config.bfd b/bfd/config.bfd
      targ_selvecs="i386_pei_vec"
      targ64_selvecs="x86_64_elf64_vec x86_64_elf32_vec x86_64_pe_vec x86_64_pei_vec"
 diff --color -ru a/config.sub b/config.sub
---- a/config.sub	2026-09-08 15:32:58.592530419 +0200
-+++ b/config.sub	2026-09-08 15:32:38.959659901 +0200
+--- a/config.sub	2026-07-26 01:00:00.000000000 +0200
++++ b/config.sub	2026-12-06 23:01:14.237959990 +0100
 @@ -2110,6 +2110,7 @@
  	| sei* \
  	| serenity* \
@@ -22,8 +22,8 @@ diff --color -ru a/config.sub b/config.sub
  	| solaris* \
  	| solidbsd* \
 diff --color -ru a/gas/config.in b/gas/config.in
---- a/gas/config.in	2026-09-08 15:32:58.980507533 +0200
-+++ b/gas/config.in	2026-09-08 15:32:39.456632043 +0200
+--- a/gas/config.in	2026-07-26 01:00:00.000000000 +0200
++++ b/gas/config.in	2026-12-06 23:01:14.237959990 +0100
 @@ -219,7 +219,7 @@
  #undef OBJ_MAYBE_ECOFF
  
@@ -34,8 +34,8 @@ diff --color -ru a/gas/config.in b/gas/config.in
  /* generic support? */
  #undef OBJ_MAYBE_GENERIC
 diff --color -ru a/gas/configure.tgt b/gas/configure.tgt
---- a/gas/configure.tgt	2026-09-08 15:32:59.003506176 +0200
-+++ b/gas/configure.tgt	2026-09-08 15:32:39.527628062 +0200
+--- a/gas/configure.tgt	2026-07-26 01:00:00.000000000 +0200
++++ b/gas/configure.tgt	2026-12-06 23:01:14.237959990 +0100
 @@ -237,6 +237,7 @@
    i386-*-knetbsd*-gnu | \
    i386-*-netbsd* | \
@@ -45,8 +45,8 @@ diff --color -ru a/gas/configure.tgt b/gas/configure.tgt
      case ${cpu}-${os} in
        x86_64*-linux-gnux32)		arch=x86_64:32 ;;
 diff --color -ru a/ld/configure.tgt b/ld/configure.tgt
---- a/ld/configure.tgt	2026-09-08 15:32:58.623528590 +0200
-+++ b/ld/configure.tgt	2026-09-08 15:32:38.960659846 +0200
+--- a/ld/configure.tgt	2026-07-26 01:00:00.000000000 +0200
++++ b/ld/configure.tgt	2026-12-06 23:01:14.238959989 +0100
 @@ -357,6 +357,7 @@
  i[3-7]86-*-bsdi*)	targ_emul=i386bsd
  			targ_extra_ofiles=
@@ -55,4 +55,17 @@ diff --color -ru a/ld/configure.tgt b/ld/configure.tgt
  i[3-7]86-*-linux-*)	targ_emul=elf_i386
  			targ64_extra_libpath="elf_x86_64 elf32_x86_64"
  			;;
-
+diff --color -ru a/libiberty/getopt.c b/libiberty/getopt.c
+--- a/libiberty/getopt.c	2026-07-26 01:00:00.000000000 +0200
++++ b/libiberty/getopt.c	2026-12-06 23:02:10.226906498 +0100
+@@ -46,6 +46,10 @@
+    program understand `configure --with-gnu-libc' and omit the object files,
+    it is simpler to just do this in the source for each such file.  */
+ 
++#ifdef __SHADOKOS__
++# define ELIDE_CODE
++#endif
++
+ #define GETOPT_INTERFACE_VERSION 2
+ #if !defined _LIBC && defined __GLIBC__ && __GLIBC__ >= 2
+ # include <gnu-versions.h>

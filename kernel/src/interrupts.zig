@@ -5,6 +5,7 @@ const pic = @import("drivers/pic/pic.zig");
 const signal = @import("task/signal.zig");
 const scheduler = @import("task/scheduler.zig");
 const ucontext = @import("task/ucontext.zig");
+const Abi = @import("abi.zig");
 
 const logger = std.log.scoped(.intr);
 
@@ -25,6 +26,12 @@ pub const InterruptFrame = extern struct {
         flags: cpu.EFlags,
         sp: u32,
         ss: cpu.Selector,
+
+        pub const abi = Abi.Make(@This(), .{ .@"struct" = .{
+            .name = "mciret_s",
+            .typedef = "mciret_t",
+            .prefix = "mci_",
+        } });
     };
 
     pub inline fn debug(self: *InterruptFrame) void {
@@ -59,6 +66,11 @@ pub const InterruptFrame = extern struct {
             self.iret.ss,
         });
     }
+
+    pub const abi = Abi.Make(@This(), .{ .@"struct" = .{
+        .name = "mcontext_frame",
+        .prefix = "mc_",
+    } });
 };
 
 pub const IDTR = packed struct {
@@ -260,14 +272,17 @@ export fn wrapper(
     if (!interrupt_enable)
         scheduler.lock_depth += 1;
 
-    if (privilege_transition)
-        scheduler.get_current_task().ucontext.uc_mcontext = frame.*;
+    if (privilege_transition) {
+        cpu.fxsave(&scheduler.get_current_task().ucontext.mcontext.avx);
+        scheduler.get_current_task().ucontext.mcontext.frame = frame.*;
+    }
 
     f(frame.*);
 
     if (privilege_transition) {
         setup_iret_frame(frame);
-        frame.* = scheduler.get_current_task().ucontext.uc_mcontext;
+        frame.* = scheduler.get_current_task().ucontext.mcontext.frame;
+        cpu.fxrestore(&scheduler.get_current_task().ucontext.mcontext.avx);
     }
 
     if (!interrupt_enable)
@@ -284,7 +299,7 @@ export fn wrapper(
 
         if (privilege_transition) {
             setup_iret_frame(frame);
-            frame.* = scheduler.get_current_task().ucontext.uc_mcontext;
+            frame.* = scheduler.get_current_task().ucontext.mcontext.frame;
         }
     }
 
@@ -376,9 +391,9 @@ fn user_exception(comptime id: u8, frame: InterruptFrame) bool {
     std.log.warn("task {d}: exception {d} ({s}) at 0x{x:0>8}, sending {s}", .{
         task.pid, id, @tagName(e), frame.iret.ip, @tagName(cause.signo()),
     });
-    var info = signal.siginfo_t.init(cause);
-    info.si_pid = 0;
-    info.si_addr = @ptrFromInt(frame.iret.ip);
+    var info = signal.Siginfo.init(cause);
+    info.pid = 0;
+    info.addr = @ptrFromInt(frame.iret.ip);
     task.send_signal(info);
     return true;
 }

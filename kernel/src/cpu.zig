@@ -24,6 +24,35 @@ const Cr0 = packed struct(u32) {
     pg: bool = false,
 };
 
+const Cr4 = packed struct(u32) {
+    vme : bool = false,
+    pvi : bool = false,
+    tsd : bool = false,
+    de : bool = false,
+    pse : bool = false,
+    pae : bool = false,
+    mce : bool = false,
+    pge : bool = false,
+    pce : bool = false,
+    osfxsr : bool = false,
+    osxmmexcpt : bool = false,
+    umip : bool = false,
+    la57 : bool = false,
+    vmxe : bool = false,
+    smxe : bool = false,
+    _u1 : u1 = 0,
+    fsgsbase : bool = false,
+    pcide : bool = false,
+    osxsave : bool = false,
+    _u2 : u1 = 0,
+    smep : bool = false,
+    smap : bool = false,
+    pke : bool = false,
+    cet : bool = false,
+    pks : bool = false,
+    _u3 : u7 = 0,
+};
+
 pub const TableType = enum(u1) {
     GDT = 0,
     LDT = 1,
@@ -106,7 +135,22 @@ pub inline fn reload_cr3() void {
         \\ mov %cr3, %eax
         \\ mov %eax, %cr3
         :
-        : [_] "{eax}" (42), // zig seems to optimize this asm call away when it take no input
+    : [_] "{eax}" (42), // zig seems to optimize this asm call away when it take no input
+    );
+}
+
+pub inline fn get_cr4() Cr4 {
+    return asm (
+        \\ mov %cr4, %eax
+        : [_] "={eax}" (-> Cr4),
+    );
+}
+
+pub inline fn set_cr4(value: Cr4) void {
+    asm volatile (
+        \\ mov %eax, %cr4
+        :
+    : [_] "{eax}" (value),
     );
 }
 
@@ -409,4 +453,18 @@ pub fn outsl_bytes(port: u16, buffer: []const u8) void {
     std.debug.assert(buffer.len % 4 == 0);
     const dwords = std.mem.bytesAsSlice(u32, buffer);
     outsl(port, dwords);
+}
+
+pub fn fxsave(buffer : *align(16) [512]u8) void {
+    asm volatile ("fxsave (%%eax)"
+        :
+        : [buffer] "{eax}" (buffer),
+    );
+}
+
+pub fn fxrestore(buffer : *align(16) [512]u8) void {
+    asm volatile ("fxrstor (%%eax)"
+        :
+        : [buffer] "{eax}" (buffer),
+    );
 }

@@ -232,7 +232,7 @@ pub fn attach_standard_streams(job: *task.TaskDescriptor) !void {
     // set() takes its own reference, so the one from open() is ours to drop.
     defer file.close() catch {};
 
-    for (0..3) |fd| try job.files.set(@intCast(fd), file);
+    for (0..3) |fd| try job.files.set(.wrap(fd), file, .{});
 }
 
 /// Collect the children that have died since the last prompt: nothing removes a
@@ -244,9 +244,9 @@ pub fn reap_children(shell: anytype) void {
     while (true) {
         var status: wait.Status = undefined;
         const pid = wait.wait(self_pid, .CHILD, &status, null, .{
-            .WNOHANG = true,
-            .WCONTINUED = false,
-            .WUNTRACED = false,
+            .Nohang = true,
+            .Continued = false,
+            .Untraced = false,
         }) catch return;
         if (pid == 0) return;
         print_status(shell, pid, status);
@@ -274,9 +274,9 @@ pub fn waitpid(shell: anytype, pid: i32) void {
         &status,
         null,
         .{
-            .WNOHANG = false,
-            .WCONTINUED = false,
-            .WUNTRACED = true,
+            .Nohang = false,
+            .Continued = false,
+            .Untraced = true,
         },
     ) catch |e| {
         shell.print_error("waitpid: wait error: {s}", .{@errorName(e)});

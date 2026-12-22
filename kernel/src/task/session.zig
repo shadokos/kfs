@@ -60,7 +60,7 @@ pub fn hangup(self: *Self) void {
     if (terminal.foreground_pgid) |pgid| {
         _ = @import("task_set.zig").send_signal_to_group(
             pgid,
-            signal.siginfo_t.init(.{ .kernel = .SIGHUP }),
+            signal.Siginfo.init(.{ .kernel = .SIGHUP }),
         );
     }
     self.disown(terminal);

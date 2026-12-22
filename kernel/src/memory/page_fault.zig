@@ -72,10 +72,10 @@ fn kernel_page_fault(fault: PageFault) void {
 }
 
 fn segmentation_fault(task: *TaskDescriptor, fault: PageFault) void {
-    var info = signal.siginfo_t.init(.{ .segv = if (fault.present) .ACCERR else .MAPERR });
-    info.si_pid = 0;
-    info.si_addr = fault.faulting_address;
-    // todo set more fields of siginfo
+    var info = signal.Siginfo.init(.{ .segv = if (fault.present) .ACCERR else .MAPERR });
+    info.pid = 0;
+    info.addr = fault.faulting_address;
+    // todo set more fields of Siginfo
     task.send_signal(info);
 }
 

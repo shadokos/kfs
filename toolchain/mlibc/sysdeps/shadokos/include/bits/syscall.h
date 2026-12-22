@@ -1,4 +1,4 @@
-	#ifndef _MLIBC_SYSCALL_H
+#ifndef _MLIBC_SYSCALL_H
 #define _MLIBC_SYSCALL_H
 
 
@@ -64,6 +64,14 @@ done | sort -k3 -g
 #define SYS_SETRESGID 65
 #define SYS_SETGID 66
 #define SYS_LINK 67
+#define SYS_SIGPROCMASK 68
+#define SYS_GETDENTS 69
+#define SYS_ACCESS 70
+#define SYS_LSEEK 71
+#define SYS_READLINK 72
+#define SYS_UNLINK 73
+#define SYS_CHMOD 74
+#define SYS_CHOWN 75
 
 
 

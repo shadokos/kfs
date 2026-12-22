@@ -6,12 +6,14 @@ const signal = @import("signal.zig");
 const Errno = @import("../errno.zig").Errno;
 const status_informations = @import("status_informations.zig");
 const wait_queues = @import("wait_queue.zig");
+const Abi = @import("../abi.zig");
 
 pub const WaitOptions = packed struct(u32) {
-    WCONTINUED: bool = false,
-    WNOHANG: bool = false,
-    WUNTRACED: bool = false,
+    Continued: bool = false,
+    Nohang: bool = false,
+    Untraced: bool = false,
     _unused: u29 = 0,
+    pub const abi = Abi.Make(@This(), .{ .orable = .{ .prefix = "W" } });
 };
 
 pub const Selector = enum {
@@ -28,13 +30,14 @@ pub const Status = packed struct(u32) {
         Stopped = 2,
         Continued = 3,
         Signaled = 4,
+        pub const abi = Abi.Make(@This(), .{ .@"enum" = .{ .prefix = "WT_" } });
     };
 
     pub fn from_status_info(si: status_informations.Status) Status {
         return switch (si.transition) {
             status_informations.Status.Transition.Stopped => .{
                 .type = Type.Stopped,
-                .value = @intCast(@as(u32, @intFromEnum(si.siginfo.si_signo.unwrap()))),
+                .value = @intCast(@as(u32, @intFromEnum(si.siginfo.signo.unwrap()))),
             },
             status_informations.Status.Transition.Continued => .{
                 .type = Type.Continued,
@@ -42,13 +45,14 @@ pub const Status = packed struct(u32) {
             },
             status_informations.Status.Transition.Terminated => if (si.signaled) .{
                 .type = Type.Signaled,
-                .value = @intCast(@as(u32, @intFromEnum(si.siginfo.si_signo.unwrap()))),
+                .value = @intCast(@as(u32, @intFromEnum(si.siginfo.signo.unwrap()))),
             } else .{
                 .type = Type.Exited,
-                .value = @truncate(si.siginfo.si_status),
+                .value = @truncate(si.siginfo.status),
             },
         };
     }
+    pub const abi = Abi.Make(@This(), .{ .orable = .{ .prefix = "W_" } });
 };
 
 const WaitRequest = struct {
@@ -96,7 +100,7 @@ pub fn wait(
     pid: TaskDescriptor.Pid,
     selector: Selector,
     stat_loc: ?*Status,
-    siginfo: ?*signal.siginfo_t,
+    siginfo: ?*signal.Siginfo,
     options: WaitOptions,
 ) Errno!TaskDescriptor.Pid {
     const descriptor = task_set.get_task_descriptor(pid) orelse return Errno.ECHILD;
@@ -110,17 +114,17 @@ pub fn wait(
     }
 
     const request = WaitRequest{ .selector = selector, .pid = pid, .transition_mask = .{
-        .Continued = options.WCONTINUED,
-        .Stopped = options.WUNTRACED,
+        .Continued = options.Continued,
+        .Stopped = options.Untraced,
         .Terminated = true,
     } };
 
-    const waited_task: *TaskDescriptor = switch (options.WNOHANG) {
+    const waited_task: *TaskDescriptor = switch (options.Nohang) {
         true => get_task_nohang(descriptor, request, selector) orelse {
             if (siginfo) |s| {
                 s.* = .{
-                    .si_pid = 0,
-                    .si_signo = signal.siginfo_t.Signo.invalid,
+                    .pid = 0,
+                    .signo = signal.Siginfo.Signo.invalid,
                 };
             }
             return 0;
@@ -138,7 +142,7 @@ pub fn wait(
 
     if (siginfo) |s| {
         s.* = status_info.siginfo;
-        s.*.si_signo = .{ .valid = .SIGCHLD };
+        s.*.signo = .{ .valid = .SIGCHLD };
     }
 
     defer if (status_info.transition == .Terminated) {

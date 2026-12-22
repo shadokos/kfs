@@ -176,10 +176,10 @@ fn set_termios(terminal: *TtyStruct, _: termios.termios) void {
     const config = &terminal.config;
 
     var lcr: u8 = 0x03; // 8 bits, the only size the kernel's termios carries
-    if (config.c_cflag.CSTOPB) lcr |= 0x04;
-    if (config.c_cflag.PARENB) {
+    if (config.cflag.CSTOPB) lcr |= 0x04;
+    if (config.cflag.PARENB) {
         lcr |= 0x08;
-        if (!config.c_cflag.PARODD) lcr |= 0x10;
+        if (!config.cflag.PARODD) lcr |= 0x10;
     }
 
     cpu.outb(self.port + line_control, lcr);
@@ -301,7 +301,7 @@ pub fn init() void {
         // A line has a carrier to lose; CLOCAL would make every hangup a
         // no-op, POSIX 11.1.10.
         var config = line.config;
-        config.c_cflag.CLOCAL = false;
+        config.cflag.CLOCAL = false;
         line.set_termios(config);
 
         detected += 1;

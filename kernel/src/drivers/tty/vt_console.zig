@@ -16,7 +16,7 @@ pub const width = vga.width;
 pub const height = vga.height;
 
 /// Lines of scrollback each console keeps.
-pub const history_size: u32 = 1000;
+pub const history_size: u32 = 10000;
 
 comptime {
     if (history_size < height)
@@ -272,7 +272,7 @@ fn process_whitespaces(self: *Self, c: u8) void {
     switch (c) {
         '\n' => {
             // ONLRET makes a newline return to the left margin as well.
-            if (self.tty.config.c_oflag.ONLRET) {
+            if (self.tty.config.oflag.ONLRET) {
                 self.move_cursor(1, -@as(i32, @intCast(self.pos.col)));
             } else {
                 self.move_cursor(1, 0);

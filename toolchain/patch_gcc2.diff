@@ -1,0 +1,89 @@
+diff -ru b/gettext/build-aux/config.sub a/gettext/build-aux/config.sub
+--- b/gettext/build-aux/config.sub	2026-12-06 23:40:22.396186489 +0000
++++ a/gettext/build-aux/config.sub	2026-12-06 23:36:27.923997656 +0000
+@@ -1758,7 +1758,7 @@
+ 	     | onefs* | tirtos* | phoenix* | fuchsia* | redox* | bme* \
+ 	     | midnightbsd* | amdhsa* | unleashed* | emscripten* | wasi* \
+ 	     | nsk* | powerunix* | genode* | zvmoe* | qnx* | emx* | zephyr* \
+-	     | fiwix* | mlibc* )
++	     | fiwix* | mlibc* | shadokos* )
+ 		;;
+ 	# This one is extra strict with allowed versions
+ 	sco3.2v2 | sco3.2v[4-9]* | sco5v6*)
+diff -ru b/gmp/configfsf.sub a/gmp/configfsf.sub
+--- b/gmp/configfsf.sub	2026-12-06 23:40:13.644179326 +0000
++++ a/gmp/configfsf.sub	2026-12-06 23:36:29.184998652 +0000
+@@ -1759,7 +1759,7 @@
+ 	     | onefs* | tirtos* | phoenix* | fuchsia* | redox* | bme* \
+ 	     | midnightbsd* | amdhsa* | unleashed* | emscripten* | wasi* \
+ 	     | nsk* | powerunix* | genode* | zvmoe* | qnx* | emx* | zephyr* \
+-	     | fiwix* | mlibc* )
++	     | fiwix* | mlibc* | shadokos*)
+ 		;;
+ 	# This one is extra strict with allowed versions
+ 	sco3.2v2 | sco3.2v[4-9]* | sco5v6*)
+diff -ru b/isl/config.sub a/isl/config.sub
+--- b/isl/config.sub	2026-12-06 23:40:48.305207740 +0000
++++ a/isl/config.sub	2026-12-06 23:36:29.450998862 +0000
+@@ -1390,7 +1390,7 @@
+ 	      | -powermax* | -dnix* | -nx6 | -nx7 | -sei* | -dragonfly* \
+ 	      | -skyos* | -haiku* | -rdos* | -toppers* | -drops* | -es* \
+ 	      | -onefs* | -tirtos* | -phoenix* | -fuchsia* | -redox* | -bme* \
+-	      | -midnightbsd*)
++	      | -midnightbsd* | -shadokos*)
+ 	# Remember, each alternative MUST END IN *, to match a version number.
+ 		;;
+ 	-qnx*)
+diff -ru b/mpc/build-aux/config.sub a/mpc/build-aux/config.sub
+--- b/mpc/build-aux/config.sub	2026-12-06 23:39:59.800168010 +0000
++++ a/mpc/build-aux/config.sub	2026-12-06 23:36:29.267998718 +0000
+@@ -1748,7 +1748,7 @@
+ 	     | skyos* | haiku* | rdos* | toppers* | drops* | es* \
+ 	     | onefs* | tirtos* | phoenix* | fuchsia* | redox* | bme* \
+ 	     | midnightbsd* | amdhsa* | unleashed* | emscripten* | wasi* \
+-	     | nsk* | powerunix* | genode* | zvmoe* | qnx* | emx* | zephyr*)
++	     | nsk* | powerunix* | genode* | zvmoe* | qnx* | emx* | zephyr* | shadokos*)
+ 		;;
+ 	# This one is extra strict with allowed versions
+ 	sco3.2v2 | sco3.2v[4-9]* | sco5v6*)
+diff -ru b/mpfr/config.sub a/mpfr/config.sub
+--- b/mpfr/config.sub	2026-12-06 23:40:06.141173191 +0000
++++ a/mpfr/config.sub	2026-12-06 23:36:29.257998710 +0000
+@@ -1754,7 +1754,7 @@
+ 	     | onefs* | tirtos* | phoenix* | fuchsia* | redox* | bme* \
+ 	     | midnightbsd* | amdhsa* | unleashed* | emscripten* | wasi* \
+ 	     | nsk* | powerunix* | genode* | zvmoe* | qnx* | emx* | zephyr* \
+-	     | fiwix* )
++	     | fiwix* | shadokos*)
+ 		;;
+ 	# This one is extra strict with allowed versions
+ 	sco3.2v2 | sco3.2v[4-9]* | sco5v6*)
+diff --color -ru a/libiberty/getopt1.c b/libiberty/getopt1.c
+--- a/libiberty/getopt1.c	2026-07-26 01:00:00.000000000 +0200
++++ b/libiberty/getopt1.c	2026-12-06 23:30:58.303367901 +0100
+@@ -43,6 +43,10 @@
+    program understand `configure --with-gnu-libc' and omit the object files,
+    it is simpler to just do this in the source for each such file.  */
+
++#ifdef __mlibc__
++# define ELIDE_CODE
++#endif
++
+ #define GETOPT_INTERFACE_VERSION 2
+ #if !defined _LIBC && defined __GLIBC__ && __GLIBC__ >= 2
+ #include <gnu-versions.h>
+diff --color -ru a/libiberty/getopt.c b/libiberty/getopt.c
+--- a/libiberty/getopt.c	2026-07-26 01:00:00.000000000 +0200
++++ b/libiberty/getopt.c	2026-12-06 23:33:10.189424066 +0100
+@@ -46,6 +46,10 @@
+    program understand `configure --with-gnu-libc' and omit the object files,
+    it is simpler to just do this in the source for each such file.  */
+
++#ifdef __mlibc__
++# define ELIDE_CODE
++#endif
++
+ #define GETOPT_INTERFACE_VERSION 2
+ #if !defined _LIBC && defined __GLIBC__ && __GLIBC__ >= 2
+ # include <gnu-versions.h>
+

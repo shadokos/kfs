@@ -8,6 +8,8 @@ const vfs = @import("fs/vfs.zig");
 const Tnode = @import("fs/tnode.zig");
 const log = std.log;
 
+pub const syscalls = @import("syscall_table.zig");
+
 const STACK_SIZE: u32 = 64 * 1024;
 
 var stack: [STACK_SIZE]u8 align(4096) linksection(".bss") = undefined;
@@ -27,6 +29,22 @@ pub const std_options: @import("std").Options = .{
         else => log.Level.info,
     },
 };
+
+comptime {
+    // if (@import("build_options").optimize == .Debug) {
+    @setEvalBranchQuota(30000000);
+    const slice = @import("abi.zig").generate(&.{
+        @This(),
+        @import("syscall_table.zig"),
+        // @import("task/task.zig"),
+    });
+
+    var var_array: [slice.len]u8 = undefined;
+    @memcpy(var_array[0..], slice[0..]);
+    const abi: [slice.len]u8 = var_array;
+    @export(&abi, .{ .name = "ABI", .section = ".ABI" });
+    // }
+}
 
 export fn _entry() linksection(".bootstrap_code") callconv(.naked) noreturn {
     _ = @import("trampoline.zig");
@@ -57,6 +75,17 @@ export fn _entry() linksection(".bootstrap_code") callconv(.naked) noreturn {
 }
 
 export fn init(eax: u32, ebx: u32) callconv(.c) void {
+
+    var cr0 = @import("cpu.zig").get_cr0();
+    cr0.em = false;
+    cr0.mp = true;
+    @import("cpu.zig").set_cr0(cr0);
+
+    var cr4 = @import("cpu.zig").get_cr4();
+    cr4.osfxsr = true;
+    cr4.osxmmexcpt = true;
+    @import("cpu.zig").set_cr4(cr4);
+
     // Locks the scheduler (disables interrupts, and increments lock_depth)
     @import("task/scheduler.zig").enter_critical();
 
@@ -126,13 +155,10 @@ export fn init(eax: u32, ebx: u32) callconv(.c) void {
     @import("drivers/ext2/driver.zig").static_init() catch @panic("Failed to initialize ext2.");
     vfs.add_filesystem(@import("drivers/ext2/driver.zig").fs) catch @panic("Failed to initialize ext2.");
 
-
-
     const tty_input_task = @import("task/task_set.zig").create_task() catch
         @panic("Failed to create tty input task");
     tty_input_task.spawn(@import("tty/tty.zig").input_task, undefined) catch
         @panic("Failed to spawn tty input task");
-
 
     const kernel_task = @import("task/task_set.zig").create_task() catch
         @panic("Failed to create kernel task");

@@ -6,6 +6,7 @@
 
 #include <abi-bits/limits.h>
 #include <abi-bits/ino_t.h>
+#include <abi-bits/abi.h>
 #include <bits/off_t.h>
 #include <bits/size_t.h>
 #include <bits/ssize_t.h>
@@ -16,31 +17,6 @@
 extern "C" {
 #endif
 
-#define DT_UNKNOWN 0
-#define DT_FIFO 1
-#define DT_CHR 2
-#define DT_DIR 4
-#define DT_BLK 6
-#define DT_REG 8
-#define DT_LNK 10
-#define DT_SOCK 12
-#define DT_WHT 14
-
-/* The character array d_name is of unspecified size, but the number of bytes preceding
- * the terminating null byte will not exceed {NAME_MAX}. */
-#define __MLIBC_DIRENT_BODY ino_t d_ino; \
-			off_t d_off; \
-			reclen_t d_reclen; \
-			unsigned char d_type; \
-			char d_name[__MLIBC_NAME_MAX+1];
-
-struct dirent {
-	__MLIBC_DIRENT_BODY
-};
-
-struct posix_dent {
-	__MLIBC_DIRENT_BODY
-};
 
 #define d_fileno d_ino
 

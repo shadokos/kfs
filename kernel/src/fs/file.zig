@@ -4,9 +4,10 @@ const Errno = @import("../errno.zig").Errno;
 const logger = std.log.scoped(.file);
 const Cache = @import("../memory/object_allocators/slab/cache.zig").Cache;
 const memory = @import("../memory.zig");
+const Abi = @import("../abi.zig");
 
 inode: *Inode,
-options : Options,
+options: Options,
 refs: usize = 0,
 pos: Pos = 0,
 data: ?*anyopaque = null,
@@ -16,8 +17,7 @@ pub const Options = struct {
     read: bool = false,
     write: bool = false,
     append: bool = false,
-    close_on_exec: bool = false,
-    close_on_fork: bool = false,
+    tnode : ?*@import("tnode.zig") = null,
 };
 
 const Self = @This();
@@ -64,6 +64,7 @@ pub const Error = struct {
     pub const seek = error{
         EOVERFLOW,
         EINVAL,
+        ESPIPE,
     };
     pub const flush = error{
         EIO,
@@ -118,6 +119,7 @@ pub const VTable = struct {
     pub const Generic = struct {
         pub fn close(self: *Self) Error.close!void {
             self.inode.release();
+            if (self.options.tnode) |tnode| tnode.release();
         }
 
         pub fn read(self: *Self, buffer: []u8) Error.read!usize {
@@ -162,6 +164,10 @@ pub const Seek = enum {
     End,
     Data,
     Hole,
+
+    pub const abi = Abi.Make(@This(), .{ .@"enum" = .{
+        .prefix = "SEEK_",
+    } });
 };
 
 pub const Off = i64;
@@ -195,7 +201,15 @@ fn call_or_panic(self: *Self, comptime method: std.meta.FieldEnum(VTable), args:
     }
 }
 
-pub fn clone(self : Self) !*Self {
+fn call_or_error(self: *Self, comptime method: std.meta.FieldEnum(VTable), args: anytype, err_type : type, err : err_type) @typeInfo(@typeInfo(@typeInfo(std.meta.fieldInfo(VTable, method).type).optional.child).pointer.child).@"fn".return_type.? {
+    if (@field(self.vtable, @tagName(method))) |f| {
+        return @call(.auto, f, .{self} ++ args);
+    } else {
+        return err;
+    }
+}
+
+pub fn clone(self: Self) !*Self {
     const ret = try create();
     ret.* = self;
     ret.inode.get_ref();
@@ -247,7 +261,7 @@ pub fn ioctl(self: *Self, request: u32, arg: usize) Error.ioctl!usize {
 }
 
 pub fn seek(self: *Self, offset: Off, whence: Seek) Error.seek!Off {
-    return self.call_or_panic(.seek, .{ offset, whence });
+    return self.call_or_error(.seek, .{ offset, whence }, Error.seek, Error.seek.ESPIPE);
 }
 
 pub fn get_ref(self: *Self) *Self {

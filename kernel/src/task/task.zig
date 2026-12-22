@@ -23,6 +23,7 @@ const INode = @import("../fs/inode.zig");
 const elf = @import("elf.zig");
 const sysv = @import("sysv.zig");
 const userspace = @import("userspace.zig");
+const Abi = @import("../abi.zig");
 
 const heapAlloc = memory.bigAlloc.allocator();
 const smallAlloc = memory.smallAlloc.allocator();
@@ -90,7 +91,7 @@ pub const TaskDescriptor = struct {
 
     tls_base: ?u32 = null,
 
-    ucontext: ucontext.ucontext_t = .{},
+    ucontext: ucontext.UContext = .{},
 
     // scheduling
     rq_node: ready_queue.QueueNode = .{ .data = false },
@@ -105,8 +106,29 @@ pub const TaskDescriptor = struct {
         Zombie,
     };
     pub const Pid = i32;
-    pub const Uid = i32;
-    pub const Gid = i32;
+
+    pub const Uid = enum(i32) {
+        Invalid = -1,
+        Root = 0,
+        _,
+        pub const abi = Abi.Make(@This(), .{
+            .typedef = .{
+                .name = "uid_t",
+                .target = i32,
+            },
+        });
+    };
+    pub const Gid = enum(i32) {
+        Invalid = -1,
+        _,
+        pub const abi = Abi.Make(@This(), .{
+            .typedef = .{
+                .name = "gid_t",
+                .target = i32,
+            },
+        });
+    };
+
     pub const Self = @This();
 
     pub var cache: *Cache = undefined;
@@ -177,9 +199,9 @@ pub const TaskDescriptor = struct {
     pub const Disposition = enum { none, stop, interrupt };
 
     pub fn pending_disposition(self: *Self) Disposition {
-        const id = self.signalManager.peek_pending(self.ucontext.uc_sigmask) orelse return .none;
+        const id = self.signalManager.peek_pending(self.ucontext.sigmask) orelse return .none;
         // A handler runs, which is an interruption whatever the signal meant.
-        if (self.signalManager.get_action(id).sa_handler != signal.SIG_DFL) return .interrupt;
+        if (self.signalManager.get_action(id).handler != signal.SIG_DFL) return .interrupt;
 
         return switch (self.signalManager.get_defaultAction(id)) {
             .Stop => .stop,
@@ -191,7 +213,7 @@ pub const TaskDescriptor = struct {
     /// Stop on the caller's own stack rather than on the way out to userspace,
     /// so a blocking call resumes instead of returning short.
     pub fn stop_in_place(self: *Self) void {
-        const info = self.signalManager.get_pending_signal(self.ucontext.uc_sigmask) orelse return;
+        const info = self.signalManager.get_pending_signal(self.ucontext.sigmask) orelse return;
 
         if (self.state == .Ready) ready_queue.remove(self);
         self.state = .Stopped;
@@ -230,7 +252,8 @@ pub const TaskDescriptor = struct {
     fn create_vm() !*VirtualSpace {
         const vm = try VirtualSpace.cache.allocator().create(VirtualSpace);
         try vm.init();
-        try vm.add_space(0, paging.high_half / paging.page_size);
+        // todo: first_page?
+        try vm.add_space(1, paging.high_half / paging.page_size - 1);
         try vm.add_space((paging.page_tables) / paging.page_size, 768);
         vm.transfer();
         try vm.fill_page_tables(paging.page_tables / paging.page_size, 768, false);
@@ -265,7 +288,7 @@ pub const TaskDescriptor = struct {
         data: []const u8,
         argv: []const [:0]const u8,
         envp: []const [:0]const u8,
-        suid : ?Uid = null,
+        suid: ?Uid = null,
     };
 
     /// Everything about an exec that can fail: read the image, validate it, and copy
@@ -305,7 +328,7 @@ pub const TaskDescriptor = struct {
         const envp_z = try dupe_strings_z(envp);
         errdefer free_strings_z(envp_z);
 
-        const suid : ?TaskDescriptor.Uid = if (inode.mode.suid) @intCast(inode.uid) else null;
+        const suid: ?TaskDescriptor.Uid = if (inode.mode.suid) inode.uid else null;
 
         const req = smallAlloc.create(ExecRequest) catch return Errno.ENOMEM;
         req.* = .{ .data = data, .argv = argv_z, .envp = envp_z, .suid = suid };
@@ -341,9 +364,9 @@ pub const TaskDescriptor = struct {
 
         self.deinit_vm();
         self.vm = new_vm;
-        for (self.files.files[0..], 0..) |f,i| {
+        for (self.files.files[0..], 0..) |f, i| {
             if (f) |g|
-                std.log.debug("fork: opened fd: {} {}", .{i, g.inode.ino});
+                std.log.debug("fork: opened fd: {} {}", .{ i, g.inode.ino });
         }
         return entry;
     }
@@ -406,8 +429,8 @@ pub const TaskDescriptor = struct {
         } else return null;
     }
 
-    fn handle_default_action(self: *Self, sig: signal.siginfo_t) void {
-        switch (self.signalManager.get_defaultAction(sig.si_signo.unwrap())) {
+    fn handle_default_action(self: *Self, sig: signal.Siginfo) void {
+        switch (self.signalManager.get_defaultAction(sig.signo.unwrap())) {
             .Ignore => {},
             // Marks the task; not returning to userspace is decided in wrapper.
             .Terminate => {
@@ -440,9 +463,9 @@ pub const TaskDescriptor = struct {
         }
     }
 
-    fn add_signal_frame(self: *Self, action: signal.Sigaction, info: signal.siginfo_t) void {
+    fn add_signal_frame(self: *Self, action: signal.Sigaction, info: signal.Siginfo) void {
         // push ucontext on stack
-        self.ucontext.uc_link = ucontext.put_on_stack(&self.ucontext, self.ucontext);
+        self.ucontext.link = ucontext.put_on_stack(&self.ucontext, self.ucontext);
 
         // put trampoline on stack
         const rfi_sigreturn: [*]u8 = @extern([*]u8, .{ .name = "_rfi_sigreturn" });
@@ -454,44 +477,43 @@ pub const TaskDescriptor = struct {
         )];
         const bytecode_begin = ucontext.put_data_on_stack(&self.ucontext, bytecode).ptr;
 
-        if (!action.sa_flags.SA_NODEFER) {
-            self.ucontext.uc_sigmask |=
-                @as(signal.SigSet, 1) << @as(u5, @intCast(@intFromEnum(info.si_signo.unwrap())));
+        if (!action.flags.NoDefer) {
+            self.ucontext.sigmask.set(info.signo.unwrap());
         }
 
-        self.ucontext.uc_sigmask |= action.sa_mask;
+        self.ucontext.sigmask = self.ucontext.sigmask.@"union"(action.mask);
 
-        if (action.sa_flags.SA_SIGINFO) {
+        if (action.flags.Siginfo) {
             const siginfo_address = ucontext.put_on_stack(&self.ucontext, info);
             ucontext.makecontext(
                 &self.ucontext,
                 @intFromPtr(bytecode_begin),
-                @intFromPtr(action.sa_sigaction),
-                .{ info.si_signo, siginfo_address, self.ucontext.uc_link },
+                @intFromPtr(action.sigaction),
+                .{ info.signo, siginfo_address, self.ucontext.link },
             );
         } else {
             ucontext.makecontext(
                 &self.ucontext,
                 @intFromPtr(bytecode_begin),
-                @intFromPtr(action.sa_handler),
-                .{info.si_signo},
+                @intFromPtr(action.handler),
+                .{info.signo},
             );
         }
     }
 
-    pub fn do_action(self: *Self, action: signal.Sigaction, info: signal.siginfo_t) void {
-        if (action.sa_flags.SA_SIGINFO) {
+    pub fn do_action(self: *Self, action: signal.Sigaction, info: signal.Siginfo) void {
+        if (action.flags.Siginfo) {
             self.add_signal_frame(action, info);
-        } else if (action.sa_handler == signal.SIG_DFL) {
+        } else if (action.handler == signal.SIG_DFL) {
             self.handle_default_action(info);
-        } else if (action.sa_handler != signal.SIG_IGN) {
+        } else if (action.handler != signal.SIG_IGN) {
             self.add_signal_frame(action, info);
         }
     }
 
     pub fn handle_signal(self: *Self) void {
-        while (self.signalManager.get_pending_signal(self.ucontext.uc_sigmask)) |info| {
-            const id: signal.Id = info.si_signo.unwrap();
+        while (self.signalManager.get_pending_signal(self.ucontext.sigmask)) |info| {
+            const id: signal.Id = info.signo.unwrap();
             const action = self.signalManager.get_action(id);
             self.do_action(action, info);
         }
@@ -499,8 +521,8 @@ pub const TaskDescriptor = struct {
 
     /// Queue a signal, and decide here what it does to a task that is not
     /// running: signals are only acted on when a task returns to userspace.
-    pub fn send_signal(self: *Self, sig: signal.siginfo_t) void {
-        const id = sig.si_signo.safeUnwrap() orelse return;
+    pub fn send_signal(self: *Self, sig: signal.Siginfo) void {
+        const id = sig.signo.safeUnwrap() orelse return;
 
         // A stop and a continue cancel each other out, POSIX 2.4.3.
         switch (self.signalManager.get_defaultAction(id)) {
@@ -573,7 +595,7 @@ pub const TaskDescriptor = struct {
         apply_tls(self);
 
         // if (self.parent) |parent| {
-            // @import("ready_queue.zig").push(self.parent.?);
+        // @import("ready_queue.zig").push(self.parent.?);
         // }
         scheduler.exit_critical();
         exit(function(data));
@@ -585,6 +607,10 @@ pub const TaskDescriptor = struct {
         }
         self.cwd.release();
         self.cwd = new_dir.get_ref();
+    }
+
+    pub fn io(self : *Self) @import("io.zig") {
+        return .{.task = self};
     }
 };
 
@@ -664,7 +690,7 @@ pub fn exit(code: u8) noreturn {
         .transition = .Terminated,
         .signaled = false,
         .siginfo = .{
-            .si_status = code,
+            .status = code,
         },
     });
 

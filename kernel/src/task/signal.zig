@@ -10,6 +10,7 @@ const globalCache = &@import("../memory.zig").globalCache;
 const Errno = @import("../errno.zig").Errno;
 const Mutex = @import("semaphore.zig").Mutex;
 const logger = std.log.scoped(.signal);
+const Abi = @import("../abi.zig");
 
 pub const DefaultAction = enum {
     Ignore,
@@ -18,8 +19,8 @@ pub const DefaultAction = enum {
     Continue,
 };
 
-pub const Handler = *allowzero const fn (u32) callconv(.c) void;
-pub const SigactionHandler = *allowzero const fn (u32, *siginfo_t, *void) callconv(.c) void;
+pub const Handler = *allowzero const fn (c_int) callconv(.c) void;
+pub const SigactionHandler = *allowzero const fn (c_int, *Siginfo, *void) callconv(.c) void;
 pub const SIG_DFL: Handler = @ptrFromInt(0);
 pub const SIG_IGN: Handler = @ptrFromInt(1);
 
@@ -56,9 +57,41 @@ pub const Id = enum(u32) {
     SIGPROF = 29,
     SIGXCPU = 30,
     SIGXFSZ = 31,
-    SIGRTMIN = 32,
-    SIGRTMAX = 63,
-    _,
+    SIGRT0 = 32,
+    SIGRT1 = 33,
+    SIGRT2 = 34,
+    SIGRT3 = 35,
+    SIGRT4 = 36,
+    SIGRT5 = 37,
+    SIGRT6 = 38,
+    SIGRT7 = 39,
+    SIGRT8 = 40,
+    SIGRT9 = 41,
+    SIGRT10 = 42,
+    SIGRT11 = 43,
+    SIGRT12 = 44,
+    SIGRT13 = 45,
+    SIGRT14 = 46,
+    SIGRT15 = 47,
+    SIGRT16 = 48,
+    SIGRT17 = 49,
+    SIGRT18 = 50,
+    SIGRT19 = 51,
+    SIGRT20 = 52,
+    SIGRT21 = 53,
+    SIGRT22 = 54,
+    SIGRT23 = 55,
+    SIGRT24 = 56,
+    SIGRT25 = 57,
+    SIGRT26 = 58,
+    SIGRT27 = 59,
+    SIGRT28 = 60,
+    SIGRT29 = 61,
+    SIGRT30 = 62,
+    SIGRT31 = 63,
+    pub const SIGRTMIN = @This().SIGRT0;
+    pub const SIGRTMAX = @This().SIGRT31;
+    pub const abi = Abi.Make(@This(), .{ .@"enum" = .{ .namer = .Raw } });
 };
 
 pub const Ill = enum(i32) {
@@ -70,6 +103,7 @@ pub const Ill = enum(i32) {
     PRVREG = 6,
     COPROC = 7,
     BADSTK = 8,
+    pub const abi = Abi.Make(@This(), .{ .@"enum" = .{ .prefix = "ILL_", .namer = .Raw } });
 };
 
 pub const Fpe = enum(i32) {
@@ -83,8 +117,19 @@ pub const Fpe = enum(i32) {
     FLTSUB = 8,
 };
 
-pub const Segv = enum(i32) { MAPERR = 1, ACCERR = 2 };
-pub const Bus = enum(i32) { ADRALN = 1, ADRERR = 2, OBJERR = 3 };
+pub const Segv = enum(i32) {
+    MAPERR = 1,
+    ACCERR = 2,
+
+    pub const abi = Abi.Make(@This(), .{ .@"enum" = .{ .prefix = "SEGV_", .namer = .Raw } });
+};
+pub const Bus = enum(i32) {
+    ADRALN = 1,
+    ADRERR = 2,
+    OBJERR = 3,
+
+    pub const abi = Abi.Make(@This(), .{ .@"enum" = .{ .prefix = "BUS_", .namer = .Raw } });
+};
 pub const Trap = enum(i32) { BRKPT = 1, TRACE = 2 };
 
 pub const Cause = union(enum) {
@@ -116,20 +161,20 @@ pub const Cause = union(enum) {
     }
 };
 
-pub const siginfo_t = extern struct {
-    si_signo: Signo = Signo.invalid,
-    si_code: i32 = undefined,
-    si_errno: u32 = undefined,
-    si_pid: TaskDescriptor.Pid = undefined, // todo pid type
-    // si_uid
-    si_addr: paging.VirtualPtr = undefined,
-    si_status: u32 = undefined,
+pub const Siginfo = extern struct {
+    signo: Signo = Signo.invalid,
+    code: i32 = undefined,
+    errno: u32 = undefined,
+    pid: TaskDescriptor.Pid = undefined, // todo pid type
+    // si_ui
+    addr: paging.VirtualPtr = undefined,
+    status: u32 = undefined,
     // si_value : sigval
 
-    pub fn init(cause: Cause) siginfo_t {
+    pub fn init(cause: Cause) Siginfo {
         return .{
-            .si_signo = Signo.make(cause.signo()),
-            .si_code = cause.code(),
+            .signo = Signo.make(cause.signo()),
+            .code = cause.code(),
         };
     }
 
@@ -147,28 +192,83 @@ pub const siginfo_t = extern struct {
             return if (@as(u32, @bitCast(self)) == 0) null else self.valid;
         }
     };
+
+    pub const abi = Abi.Make(@This(), .{ .@"struct" = .{
+        .name = "siginfo_s",
+        .typedef = "siginfo_t",
+        .prefix = "si_",
+    } });
 };
 
-pub const SigSet = u32;
+pub const SigSet = extern struct {
+    // gnagnagna la mlibc est generique mais tu dois quand meme definir bitset avec un membre sig qui est un tableau
+    sig: [1]u32,
+
+    const Self = @This();
+
+    pub const abi = Abi.Make(@This(), .{ .@"struct" = .{
+        .name = "sigset_s",
+        .typedef = "sigset_t",
+        .prefix = "__",
+    } });
+
+    pub const Empty: @This() = .{ .sig = [1]u32{0} };
+
+    pub fn init(list: []const Id) Self {
+        var ret: Self = .Empty;
+        for (list) |id| {
+            ret.set(id);
+        }
+        return ret;
+    }
+
+    pub fn set(self: *Self, sig: Id) void {
+        self.sig[0] |= @as(u32, 1) << @as(u5, @truncate(@intFromEnum(sig)));
+    }
+    pub fn clear(self: *Self, sig: Id) void {
+        self.sig[0] &= ~(@as(u32, 1) << @as(u5, @truncate(@intFromEnum(sig))));
+    }
+    pub fn @"union"(l: Self, r: Self) Self {
+        return .{ .sig = [1]u32{l.sig[0] | r.sig[0]} };
+    }
+    pub fn mask(original: Self, m: Self) Self {
+        return .{ .sig = [1]u32{original.sig[0] & ~m.sig[0]} };
+    }
+    pub fn is_empty(self: Self) bool {
+        return self.sig[0] == 0;
+    }
+    pub fn is_set(self: Self, sig: Id) bool {
+        return self.sig[0] & (@as(u32, 1) << @as(u5, @truncate(@intFromEnum(sig)))) != 0;
+    }
+    pub fn first_set(self: Self) ?Id {
+        return if (self.is_empty()) null else @enumFromInt(@ctz(self.sig[0]));
+    }
+};
 
 pub const Sigaction = extern struct {
-    sa_handler: Handler = SIG_DFL,
-    sa_sigaction: SigactionHandler = undefined,
-    sa_mask: SigSet = 0,
-    sa_flags: packed struct(u32) {
-        SA_NOCLDSTOP: bool = false, // todo: implement this option
+    handler: Handler = SIG_DFL,
+    sigaction: SigactionHandler = undefined,
+    mask: SigSet = .Empty,
+    flags: packed struct(u32) {
+        NoCldStop: bool = false, // todo: implement this option
         // SA_ONSTACK, : bool = false,
-        SA_RESETHAND: bool = false, // todo: implement this option
-        SA_RESTART: bool = false, // todo: implement this option
-        SA_SIGINFO: bool = false,
+        ResetHand: bool = false, // todo: implement this option
+        Restart: bool = false, // todo: implement this option
+        Siginfo: bool = false,
         // SA_NOCLDWAIT : bool = false,
-        SA_NODEFER: bool = false, // todo
+        NoDefer: bool = false, // todo
         // SS_ONSTACK : bool = false,
         // SS_DISABLE : bool = false,
         // MINSIGSTKSZ : bool = false,
         // SIGSTKSZ : bool = false,
         _unused: u27 = 0,
+        pub const abi = Abi.Make(@This(), .{ .orable = .{ .prefix = "SA_", .namer = .Upper } });
     } = .{},
+
+    pub const abi = Abi.Make(@This(), .{ .@"struct" = .{
+        .name = "sigaction",
+        .prefix = "sa_",
+    } });
 };
 
 pub const SignalQueue = struct {
@@ -179,7 +279,7 @@ pub const SignalQueue = struct {
 
     const SignalNode = struct {
         node: std.DoublyLinkedList.Node,
-        data: siginfo_t,
+        data: Siginfo,
     };
     const QueueType = std.DoublyLinkedList;
     pub var cache: *Cache = undefined;
@@ -188,7 +288,7 @@ pub const SignalQueue = struct {
     pub fn init(default_handler: DefaultAction, ignorable: bool) Self {
         return Self{
             .default_handler = default_handler,
-            .action = .{ .sa_handler = SIG_DFL },
+            .action = .{ .handler = SIG_DFL },
             .ignorable = ignorable,
         };
     }
@@ -204,12 +304,12 @@ pub const SignalQueue = struct {
     }
 
     fn is_ignored(self: Self) bool {
-        return !self.action.sa_flags.SA_SIGINFO and
-            (self.action.sa_handler == SIG_IGN or
-                (self.action.sa_handler == SIG_DFL and self.default_handler == .Ignore));
+        return !self.action.flags.Siginfo and
+            (self.action.handler == SIG_IGN or
+                (self.action.handler == SIG_DFL and self.default_handler == .Ignore));
     }
 
-    pub fn queue_signal(self: *Self, signal: siginfo_t) void {
+    pub fn queue_signal(self: *Self, signal: Siginfo) void {
         if (self.is_ignored()) {
             return;
         }
@@ -218,7 +318,7 @@ pub const SignalQueue = struct {
         self.queue.append(&signal_node.node);
     }
 
-    pub fn pop(self: *Self) ?siginfo_t {
+    pub fn pop(self: *Self) ?Siginfo {
         if (self.queue.popFirst()) |node| {
             const signal_node: *SignalNode = @fieldParentPtr("node", node);
             const ret = signal_node.data;
@@ -241,12 +341,11 @@ pub const SignalQueue = struct {
 
 pub const SignalManager = struct {
     queues: [@intFromEnum(Id.SIGRTMAX) + 1]SignalQueue = undefined,
-    pending: SigSet = 0,
+    pending: SigSet = .Empty,
     mutex: Mutex = .{},
     const Self = @This();
 
-    const non_maskable: SigSet = (@as(SigSet, 1) << @intFromEnum(Id.SIGKILL)) |
-        (@as(SigSet, 1) << @intFromEnum(Id.SIGSTOP));
+    const non_maskable: SigSet = .init(&.{ Id.SIGKILL, Id.SIGSTOP });
 
     fn init_queue(self: *Self, id: Id, default_action: DefaultAction, ignorable: bool) void {
         self.queues[@intFromEnum(id)] = SignalQueue.init(default_action, ignorable);
@@ -261,7 +360,7 @@ pub const SignalManager = struct {
         self.init_queue(.SIGCONT, .Continue, true);
         self.init_queue(.SIGFPE, .Terminate, true);
         self.init_queue(.SIGHUP, .Terminate, true);
-        self.init_queue(.SIGILL, .Terminate, true);
+        self.init_queue(.SIGILL, .Terminate, false);
         self.init_queue(.SIGINT, .Terminate, true);
         self.init_queue(.SIGKILL, .Terminate, false);
         self.init_queue(.SIGPIPE, .Terminate, true);
@@ -303,17 +402,17 @@ pub const SignalManager = struct {
         return self.queues[@intFromEnum(id)].default_handler;
     }
 
-    pub fn queue_signal(self: *Self, signal: siginfo_t) void {
+    pub fn queue_signal(self: *Self, signal: Siginfo) void {
         self.mutex.acquire();
         defer self.mutex.release();
 
-        const index: u32 = @intFromEnum(signal.si_signo.unwrap());
+        const index: u32 = @intFromEnum(signal.signo.unwrap());
         if (index > self.queues.len) {
             @panic("todo");
         }
         self.queues[index].queue_signal(signal);
         if (self.queues[index].queue.len() != 0) { // todo: there may be a better way to do this
-            self.pending |= @as(SigSet, 1) << @as(u5, @intCast(index));
+            self.pending.set(@enumFromInt(index));
         }
     }
 
@@ -324,7 +423,7 @@ pub const SignalManager = struct {
 
         const index: u32 = @intFromEnum(id);
         while (self.queues[index].pop()) |_| {}
-        self.pending &= ~(@as(SigSet, 1) << @as(u5, @intCast(index)));
+        self.pending.clear(id);
     }
 
     /// The signal a blocking call would be interrupted by, without consuming it.
@@ -332,22 +431,22 @@ pub const SignalManager = struct {
         self.mutex.acquire();
         defer self.mutex.release();
 
-        const real_mask: SigSet = mask & ~non_maskable;
-        if (self.pending & ~real_mask == 0) return null;
-        return @enumFromInt(@ctz(self.pending & ~real_mask));
+        const real_mask: SigSet = mask.mask(non_maskable);
+        const masked = self.pending.mask(real_mask);
+        return masked.first_set();
     }
 
-    pub fn get_pending_signal(self: *Self, mask: SigSet) ?siginfo_t {
+    pub fn get_pending_signal(self: *Self, mask: SigSet) ?Siginfo {
         self.mutex.acquire();
         defer self.mutex.release();
 
-        const real_mask: SigSet = mask & ~non_maskable;
-        if ((self.pending & ~real_mask) != 0) {
-            const signo = @ctz(self.pending & ~real_mask);
-            const q = &self.queues[signo];
+        const real_mask: SigSet = mask.mask(non_maskable);
+        const masked = self.pending.mask(real_mask);
+        if (masked.first_set()) |sig| {
+            const q = &self.queues[@intFromEnum(sig)];
             if (q.pop()) |s| {
                 if (q.queue.len() == 0) {
-                    self.pending ^= @as(SigSet, 1) << @intCast(signo);
+                    self.pending.clear(sig);
                 }
                 return s;
             } else unreachable;

@@ -13,8 +13,8 @@ const TaskDescriptor = @import("../../task/task.zig").TaskDescriptor;
 const signal = @import("../../task/signal.zig");
 const task_set = @import("../../task/task_set.zig");
 
-fn cc(tty: *const TtyStruct, comptime which: termios.cc_index) u8 {
-    return tty.config.c_cc[@intFromEnum(which)];
+fn cc(tty: *const TtyStruct, comptime which: termios.termios.cc_index) u8 {
+    return tty.config.cc[@intFromEnum(which)];
 }
 
 // Input
@@ -31,15 +31,15 @@ pub fn receive(tty: *TtyStruct, s: []const u8) void {
 /// The signal a control character raises, or null when it raises none.
 /// A c_cc entry left at zero disables that character, POSIX 11.1.9.
 fn signal_char(tty: *const TtyStruct, c: u8) ?signal.Id {
-    if (!tty.config.c_lflag.ISIG) return null;
+    if (!tty.config.lflag.ISIG) return null;
 
     const generators = .{
-        .{ termios.cc_index.VINTR, signal.Id.SIGINT },
-        .{ termios.cc_index.VQUIT, signal.Id.SIGQUIT },
-        .{ termios.cc_index.VSUSP, signal.Id.SIGTSTP },
+        .{ termios.termios.cc_index.VINTR, signal.Id.SIGINT },
+        .{ termios.termios.cc_index.VQUIT, signal.Id.SIGQUIT },
+        .{ termios.termios.cc_index.VSUSP, signal.Id.SIGTSTP },
     };
     inline for (generators) |generator| {
-        const wanted = tty.config.c_cc[@intFromEnum(generator[0])];
+        const wanted = tty.config.cc[@intFromEnum(generator[0])];
         if (wanted != 0 and c == wanted) return generator[1];
     }
     return null;
@@ -51,10 +51,10 @@ fn signal_char(tty: *const TtyStruct, c: u8) ?signal.Id {
 /// being edited was meant for a job that is about to be interrupted.
 fn raise_signal(tty: *TtyStruct, c: u8, id: signal.Id) void {
     echo(tty, c);
-    if (!tty.config.c_lflag.NOFLSH) tty.input_buffer.clear();
+    if (!tty.config.lflag.NOFLSH) tty.input_buffer.clear();
 
     const pgid = tty.foreground_pgid orelse return;
-    _ = task_set.send_signal_to_group(pgid, signal.siginfo_t.init(.{ .kernel = id }));
+    _ = task_set.send_signal_to_group(pgid, signal.Siginfo.init(.{ .kernel = id }));
 }
 
 /// The START and STOP characters, POSIX 11.2.2 IXON. They control output and
@@ -63,7 +63,7 @@ fn raise_signal(tty: *TtyStruct, c: u8, id: signal.Id) void {
 /// IXANY makes any character restart output, which is what makes a terminal
 /// frozen by a stray Ctrl-S recoverable by typing anything at all.
 fn flow_control(tty: *TtyStruct, c: u8) bool {
-    if (!tty.config.c_iflag.IXON) return false;
+    if (!tty.config.iflag.IXON) return false;
 
     if (c == cc(tty, .VSTOP)) {
         tty.set_output_stopped(true);
@@ -73,7 +73,7 @@ fn flow_control(tty: *TtyStruct, c: u8) bool {
         tty.set_output_stopped(false);
         return true;
     }
-    if (tty.output_stopped and tty.config.c_iflag.IXANY) {
+    if (tty.output_stopped and tty.config.iflag.IXANY) {
         tty.set_output_stopped(false);
         return true;
     }
@@ -86,7 +86,7 @@ fn receive_char(tty: *TtyStruct, raw: u8) void {
     if (flow_control(tty, c)) return;
     if (signal_char(tty, c)) |id| return raise_signal(tty, c, id);
 
-    if (!tty.config.c_lflag.ICANON) {
+    if (!tty.config.lflag.ICANON) {
         // Nothing is being edited, so a byte is readable as soon as it lands.
         tty.input_buffer.push(c);
         tty.input_buffer.commit();
@@ -110,13 +110,13 @@ fn receive_char(tty: *TtyStruct, raw: u8) void {
     }
 }
 
-/// POSIX input modes, c_iflag, POSIX 11.2.2.
+/// POSIX input modes, iflag, POSIX 11.2.2.
 fn input_processing(tty: *TtyStruct, raw: u8) ?u8 {
-    const c = if (tty.config.c_iflag.ISTRIP) raw & 0x7f else raw;
+    const c = if (tty.config.iflag.ISTRIP) raw & 0x7f else raw;
 
-    if (tty.config.c_iflag.IGNCR and c == '\r') return null;
-    if (tty.config.c_iflag.ICRNL and c == '\r') return '\n';
-    if (tty.config.c_iflag.INLCR and c == '\n') return '\r';
+    if (tty.config.iflag.IGNCR and c == '\r') return null;
+    if (tty.config.iflag.ICRNL and c == '\r') return '\n';
+    if (tty.config.iflag.INLCR and c == '\n') return '\r';
     return c;
 }
 
@@ -138,10 +138,10 @@ fn is_echoctl(tty: *const TtyStruct, c: u8) bool {
 /// of the line, POSIX 11.1.6.
 fn erase_char(tty: *TtyStruct) void {
     const erased = tty.input_buffer.erase() orelse return;
-    if (!(tty.config.c_lflag.ECHO and tty.config.c_lflag.ECHOE)) return;
+    if (!(tty.config.lflag.ECHO and tty.config.lflag.ECHOE)) return;
 
     tty.output("\x08 \x08");
-    if (tty.config.c_lflag.ECHOCTL and is_echoctl(tty, erased))
+    if (tty.config.lflag.ECHOCTL and is_echoctl(tty, erased))
         tty.output("\x08 \x08");
 }
 
@@ -149,21 +149,21 @@ fn erase_char(tty: *TtyStruct) void {
 /// echo a newline; rubbing the line out instead is what ECHOE already does for
 /// one character, so it is kept when ECHOE is set.
 fn kill_line(tty: *TtyStruct) void {
-    if (tty.config.c_lflag.ECHO and tty.config.c_lflag.ECHOE) {
+    if (tty.config.lflag.ECHO and tty.config.lflag.ECHOE) {
         while (tty.input_buffer.head != tty.input_buffer.canon_head) erase_char(tty);
         return;
     }
 
     tty.input_buffer.head = tty.input_buffer.canon_head;
-    if (tty.config.c_lflag.ECHO and tty.config.c_lflag.ECHOK) tty.output("\n");
+    if (tty.config.lflag.ECHO and tty.config.lflag.ECHOK) tty.output("\n");
 }
 
 /// Show a character as it is typed, POSIX 11.2.5. Echo goes through output
 /// processing like a write, or the line after a typed newline starts under
 /// wherever the typing stopped.
 fn echo(tty: *TtyStruct, c: u8) void {
-    if (tty.config.c_lflag.ECHO or (c == '\n' and tty.config.c_lflag.ECHONL)) {
-        if (tty.config.c_lflag.ECHOCTL and is_echoctl(tty, c)) {
+    if (tty.config.lflag.ECHO or (c == '\n' and tty.config.lflag.ECHONL)) {
+        if (tty.config.lflag.ECHOCTL and is_echoctl(tty, c)) {
             tty.output(&[2]u8{ '^', c | 0b01000000 });
         } else {
             tty.output(&[1]u8{c});
@@ -176,7 +176,7 @@ fn echo(tty: *TtyStruct, c: u8) void {
 /// Whether a read can be satisfied right now. A canonical read may only reach
 /// a completed line, POSIX 11.1.6.
 pub fn has_input(tty: *const TtyStruct) bool {
-    return if (tty.config.c_lflag.ICANON)
+    return if (tty.config.lflag.ICANON)
         tty.input_buffer.canon_count() != 0
     else
         tty.input_buffer.count() != 0;
@@ -225,7 +225,7 @@ fn wait(tty: *TtyStruct) TtyStruct.ReadError!void {
 /// unit, and is not readable until finished, POSIX 11.1.6.
 pub fn read(tty: *TtyStruct, s: []u8) TtyStruct.ReadError!usize {
     if (s.len == 0) return 0;
-    return if (tty.config.c_lflag.ICANON)
+    return if (tty.config.lflag.ICANON)
         read_canonical(tty, s)
     else
         read_raw(tty, s);

@@ -6,31 +6,25 @@ const TNode = @import("../fs/tnode.zig");
 const INode = @import("../fs/inode.zig");
 const scheduler = @import("../task/scheduler.zig");
 const TaskDescriptor = @import("../task/task.zig").TaskDescriptor;
+const TaskIo = @import("../task/io.zig");
 
 const Mode = @import("open.zig").Mode;
 
-pub fn do(path1: [*:0]const u8, path2: [*:0]const u8) Errno!void {
-    const path_slice = std.mem.span(path1);
-    const target_path_slice = std.mem.span(path2);
-    const dir_path = std.fs.path.dirnamePosix(path_slice) orelse if (std.fs.path.isAbsolutePosix(path_slice)) "/" else ".";
-    const name = std.fs.path.basenamePosix(path_slice);
+pub fn do(location1 : TaskIo.Location, location2 : TaskIo.Location) Errno!void {
+    const create_target = try scheduler.get_current_task().io().resolve_create(location2);
+    defer create_target.tnode.release();
 
-    const dir_tnode = try vfs.resolve(dir_path);
-    defer dir_tnode.release();
+    const inode = try scheduler.get_current_task().io().resolve(location1);
+    defer inode.release();
 
-    // todo: lock dir_tnode.inode to ensure atomicity
-
-    if (dir_tnode.lookup(name)) |existing| {
+    if (create_target.tnode.lookup(create_target.name)) |existing| {
         existing.release();
         return Errno.EEXIST;
     }
 
-    const target = try vfs.resolve(target_path_slice);
-    defer target.release();
-
-    if (target.inode.superblock != dir_tnode.inode.superblock) {
+    if (inode.superblock != create_target.tnode.inode.superblock) {
         return Errno.EXDEV;
     }
 
-    try dir_tnode.inode.link(name, target.inode);
+    try create_target.tnode.inode.link(create_target.name, inode);
 }

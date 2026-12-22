@@ -20,10 +20,11 @@ pub fn kernel_log(
     };
     const padding = 7 - level_str.len;
 
+    const pid = if (scheduler.is_initialized()) scheduler.get_current_task().pid else 0;
     tty.printk(
-        "[" ++ color ++ level_str ++ colors.reset ++ "] " ++
+        "[" ++ color ++ level_str ++ colors.reset ++ "] [{d}] " ++
             (" " ** padding) ++ scope_str ++ format ++ "\n",
-        args,
+        .{pid} ++ args,
     );
     tty.flush();
     if (message_level == .err and scope == .default) {
@@ -50,8 +51,8 @@ pub fn kernel_log(
             for (0..scheduler.lock_depth) |_|
                 scheduler.exit_critical();
 
-            tty.get_tty().config.c_lflag.ECHO = false;
-            tty.get_tty().config.c_lflag.ECHONL = false;
+            tty.get_tty().config.lflag.ECHO = false;
+            tty.get_tty().config.lflag.ECHONL = false;
 
             @import("debug.zig").dump_current_stack_trace() catch {};
 

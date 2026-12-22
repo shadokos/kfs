@@ -1,0 +1,7 @@
+src/version.o: src/version.c src/config.h src/../src/mkcustom.h \
+ lib/alloca.h \
+ /toolchain/usr/lib/gcc/i686-shadokos/16.2.0/include/stddef.h
+src/config.h:
+src/../src/mkcustom.h:
+lib/alloca.h:
+/toolchain/usr/lib/gcc/i686-shadokos/16.2.0/include/stddef.h:

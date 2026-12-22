@@ -1,34 +1,16 @@
 #ifndef _ABIBITS_FCNTL_H
 #define _ABIBITS_FCNTL_H
 
+#include "abi-bits/abi.h"
 #include <mlibc-config.h>
 #include <abi-bits/pid_t.h>
-
-#define O_EXEC 	   0
-#define O_RDONLY   1
-#define O_RDWR     2
-#define O_SEARCH   3
-#define O_WRONLY   4
-
-#define O_APPEND	(1 << 3)
-#define O_CLOEXEC	(1 << 4)
-#define O_CREAT		(1 << 6)
-#define O_DIRECTORY	(1 << 7)
-#define O_EXCL		(1 << 8)
-#define O_NOCTTY	(1 << 9)
-#define O_NOFOLLOW	(1 << 10)
-#define O_NONBLOCK	(1 << 11)
-#define O_TRUNC		(1 << 12)
-#define O_TTY_INIT  (1 << 13)
 
 
 #define O_TMPFILE (020000000 | O_DIRECTORY)
 
-#define F_DUPFD  0
-#define F_GETFD  1
-#define F_SETFD  2
-#define F_GETFL  3
-#define F_SETFL  4
+
+#define F_GETFL (13 << 0)
+#define F_SETFL (14 << 0)
 
 #define F_SETOWN 8
 #define F_GETOWN 9
@@ -62,7 +44,6 @@
 #define F_GETLEASE 1025
 #define F_NOTIFY 1026
 #define F_DUPFD_QUERY 1027
-#define F_DUPFD_CLOEXEC 1030
 #define F_SETPIPE_SZ 1031
 #define F_GETPIPE_SZ 1032
 #define F_ADD_SEALS 1033
@@ -83,16 +64,12 @@
 
 #define FD_CLOEXEC 1
 
-#define AT_FDCWD -100
-#define AT_SYMLINK_NOFOLLOW 0x100
+#define AT_FDCWD (1 << 24)
+#define AT_EMPTY_PATH (2 << 24)
+//#define AT_SYMLINK_NOFOLLOW 0x100
 #define AT_REMOVEDIR 0x200
 #define AT_SYMLINK_FOLLOW 0x400
 #define AT_EACCESS 0x200
-
-#if defined(_GNU_SOURCE)
-#define AT_NO_AUTOMOUNT 0x800
-#define AT_EMPTY_PATH 0x1000
-#endif
 
 #if defined(_GNU_SOURCE) || __MLIBC_POSIX2024
 struct f_owner_ex {
@@ -111,21 +88,5 @@ struct f_owner_ex {
 #define POSIX_FADV_WILLNEED 3
 #define POSIX_FADV_DONTNEED 4
 #define POSIX_FADV_NOREUSE 5
-
-#define S_IRWXU 0700
-#define S_IRUSR 0400
-#define S_IWUSR 0200
-#define S_IXUSR 0100
-#define S_IRWXG 070
-#define S_IRGRP 040
-#define S_IWGRP 020
-#define S_IXGRP 010
-#define S_IRWXO 07
-#define S_IROTH 04
-#define S_IWOTH 02
-#define S_IXOTH 01
-#define S_ISUID 04000
-#define S_ISGID 02000
-#define S_ISVTX 01000
 
 #endif /* _ABIBITS_FCNTL_H */

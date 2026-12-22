@@ -125,7 +125,7 @@ pub fn Shell(comptime _builtins: anytype) type {
             var i: u32 = 0;
             while (i < self.jobs.items.len) {
                 const job = self.jobs.items[i];
-                if ((wait.wait(job.pid, .SELF, &status, null, .{ .WNOHANG = true }) catch 1) != 0) {
+                if ((wait.wait(job.pid, .SELF, &status, null, .{ .Nohang = true }) catch 1) != 0) {
                     self.print("[{}] done {s}\n", .{ job.pid, job.command_line });
                     allocator.free(job.command_line);
                     _ = self.jobs.swapRemove(i);

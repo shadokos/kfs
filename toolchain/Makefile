@@ -9,7 +9,7 @@ $(MLIBC_BUILD)/headers/build.ninja:
 	PATH="$(MLIBC_PATH)" $(MESON) setup \
 		--cross-file $(MLIBC_CROSS_FILE) \
 		--prefix=/usr \
-		-Dheaders_only=true \
+		-Dheaders_only=true  \
 		 -Dposix_option=enabled \
 		$(MLIBC_BUILD)/headers $(MLIBC_SRC)
 

@@ -1,6 +1,7 @@
 #ifndef MLIBC_LOCK_HPP
 #define MLIBC_LOCK_HPP
 
+#include <unistd.h>
 #include <errno.h>
 #include <stdint.h>
 #include <mlibc/all-sysdeps.hpp>
@@ -23,19 +24,33 @@ struct alignas(4) FutexLockImpl {
 	static constexpr uint32_t waitersBit = (1 << 31);
 	static constexpr uint32_t ownerMask = (static_cast<uint32_t>(1) << 30) - 1;
 
+void ft_putnbr(uint32_t v)
+{
+	if (v)
+		ft_putnbr(v / 10);
+	char c = v % 10 + 48;
+	write(1, &c, 1);
+}
+
 	void lock() {
 		unsigned int this_tid = mlibc::this_tid();
 		unsigned int expected = 0;
+//		write(1,"enter lock ", 11);
+//		ft_putnbr(this_tid);
+//		write(1, " state: ", 8);
+//		ft_putnbr(_state);
+//		write(1, "\n", 1);
 
 		while(true) {
 			if(!expected) {
 				// Try to take the mutex here.
-					if(__atomic_compare_exchange_n(&_state,
+				if(__atomic_compare_exchange_n(&_state,
 						&expected, this_tid, false, __ATOMIC_ACQUIRE, __ATOMIC_ACQUIRE)) {
 					if constexpr (Recursive) {
 						__ensure(!_recursion);
 						_recursion = 1;
 					}
+//					write(1, "return 1\n", 9);
 					return;
 				}
 			}else{
@@ -45,11 +60,14 @@ struct alignas(4) FutexLockImpl {
 						++_recursion;
 					else
 						mlibc::panicLogger() << "mlibc: FutexLock deadlock detected!" << frg::endlog;
+
+//					write(1, "return 2\n", 9);
 					return;
 				}
 
 				// Wait on the futex if the waiters flag is set.
 				if(expected & waitersBit) {
+
 					int e = mlibc::sysdep<FutexWait>((int *)&_state, expected, nullptr);
 
 					// If the wait returns EAGAIN, that means that the waitersBit was just unset by
@@ -69,11 +87,17 @@ struct alignas(4) FutexLockImpl {
 				}
 			}
 		}
+//		write(1, "return 3\n", 9);
 	}
 
 	bool try_lock() {
 		unsigned int this_tid = mlibc::this_tid();
 		unsigned int expected = __atomic_load_n(&_state, __ATOMIC_RELAXED);
+//		write(1,"enter try_lock ", 15);
+//		ft_putnbr(this_tid);
+//		write(1, " state: ", 8);
+//		ft_putnbr(_state);
+//		write(1, "\n", 1);
 
 		if(!expected) {
 			// Try to take the mutex here.
@@ -107,11 +131,23 @@ struct alignas(4) FutexLockImpl {
 				return;
 		}
 
+//		unsigned int this_tid = mlibc::this_tid();
+//		write(1,"unlock 1 ", 9);
+//		ft_putnbr(this_tid);
+//		write(1, " state: ", 8);
+//		ft_putnbr(_state);
+//		write(1, "\n", 1);
 		// Reset the mutex to the unlocked state.
 		auto state = __atomic_exchange_n(&_state, 0, __ATOMIC_RELEASE);
 		__ensure((state & ownerMask) == mlibc::this_tid());
 
+//		write(1,"unlock 2 ", 9);
+//		ft_putnbr(this_tid);
+//		write(1, " state: ", 8);
+//		ft_putnbr(_state);
+//		write(1, "\n", 1);
 		if(state & waitersBit) {
+					write(1, "futex wake\n", 11);
 			// Wake the futex if there were waiters. Since the mutex might not exist at this location
 			// anymore, we must conservatively ignore EACCES and EINVAL which may occur as a result.
 			int e = mlibc::sysdep<FutexWake>((int *)&_state, true);

@@ -47,16 +47,16 @@ fn get_fn_proto_tuple(comptime proto: std.builtin.Type.Fn) type {
     } });
 }
 
-fn convert_param(comptime T: type, reg: usize) T {
+fn convert_param(comptime T: type, comptime In : type, reg: In) errno.Errno!T {
     if (@typeInfo(T) == .pointer or
         (@typeInfo(T) == .optional and @typeInfo(@typeInfo(T).optional.child) == .pointer))
     {
         return @ptrFromInt(reg);
     } else if (@typeInfo(T) == .@"enum") {
-        return @enumFromInt(@as(
+        return std.meta.intToEnum(T, @as(
             std.meta.Int(.unsigned, @bitSizeOf(T)),
             @truncate(reg),
-        ));
+        )) catch errno.Errno.EINVAL;
     } else {
         return @bitCast(@as(
             std.meta.Int(.unsigned, @bitSizeOf(T)),
@@ -70,11 +70,19 @@ fn convert_ret(comptime T: type, val: T) usize {
         (@typeInfo(T) == .optional and @typeInfo(@typeInfo(T).optional.child) == .Pointer))
     {
         return @intFromPtr(val);
+    } else if (@typeInfo(T) == .@"enum") {
+        return convert_ret(@typeInfo(T).@"enum".tag_type, @intFromEnum(val));
     } else {
-        return @intCast(@as(
-            std.meta.Int(.unsigned, @bitSizeOf(T)),
-            @bitCast(val),
-        ));
+        if (@bitSizeOf(T) <= @bitSizeOf(usize)) {
+            return @intCast(@as(
+                std.meta.Int(.unsigned, @bitSizeOf(T)),
+                @bitCast(val),
+            ));
+        } else if (@typeInfo(T).int.signedness == .signed) {
+            return @bitCast(@as(isize, @intCast(val)));
+        } else {
+            return @intCast(val);
+        }
     }
 }
 
@@ -86,16 +94,26 @@ fn SyscallType(sys_struct: type) enum { do, do_raw } {
     } else @compileError("Missing do or do_raw function for syscall");
 }
 
-fn get_params(comptime proto: std.builtin.Type.Fn, fr: interrupts.InterruptFrame) get_fn_proto_tuple(proto) {
+fn get_params(comptime proto: std.builtin.Type.Fn, fr: interrupts.InterruptFrame) errno.Errno!get_fn_proto_tuple(proto) {
     if (proto.params.len > 6)
         @compileError("syscall cannot have more than 6 parameter");
 
     const TupleType = get_fn_proto_tuple(proto);
     var tuple: TupleType = undefined;
     const param_register = [_][]const u8{ "ebx", "ecx", "edx", "esi", "edi", "ebp" };
+    comptime var reg : usize = 0;
     inline for (0..tuple.len) |i| {
-        const reg = @field(fr, param_register[i]);
-        tuple[i] = convert_param(@TypeOf(tuple[i]), reg);
+        const registers_needed = comptime std.math.divCeil(usize, @bitSizeOf(@TypeOf(tuple[i])), @bitSizeOf(usize)) catch unreachable;
+        const t = std.meta.Int(.unsigned, registers_needed * @bitSizeOf(usize));
+        var v : t = 0;
+        inline for (0..registers_needed) |_| {
+            if (comptime registers_needed > 1) {
+                v <<= @bitSizeOf(usize);
+            }
+            v |= @field(fr, param_register[reg]);
+            reg += 1;
+        }
+        tuple[i] = try convert_param(@TypeOf(tuple[i]), t, v);
     }
     return tuple;
 }
@@ -111,42 +129,46 @@ fn call_syscall(comptime code: Code) void {
     switch (comptime syscall_type) {
         .do => {
             const ret_type = if (@typeInfo(@TypeOf(sys_struct.do)).@"fn".return_type) |return_type|
-                if (@typeInfo(return_type) == .error_union) return_type else errno.Errno!return_type
+                if (@typeInfo(return_type) == .error_union) errno.Errno!@typeInfo(return_type).error_union.payload else errno.Errno!return_type
             else
                 errno.Errno!void;
 
-            syscall_logger.debug("{} called ebx={} ecx={} edx={} esi={} edi={}", .{code,
-                current_task.ucontext.uc_mcontext.ebx,
-                current_task.ucontext.uc_mcontext.ecx,
-                current_task.ucontext.uc_mcontext.edx,
-                current_task.ucontext.uc_mcontext.esi,
-                current_task.ucontext.uc_mcontext.edi,
+            syscall_logger.debug("{} called ebx={} ecx={} edx={} esi={} edi={}", .{
+                code,
+                current_task.ucontext.mcontext.frame.ebx,
+                current_task.ucontext.mcontext.frame.ecx,
+                current_task.ucontext.mcontext.frame.edx,
+                current_task.ucontext.mcontext.frame.esi,
+                current_task.ucontext.mcontext.frame.edi,
             });
-            const params = get_params(
+
+            const ret: ret_type = if (get_params(
                 @typeInfo(@TypeOf(sys_struct.do)).@"fn",
-                current_task.ucontext.uc_mcontext,
-            );
-            const ret: ret_type = @call(.auto, sys_struct.do, params);
+                current_task.ucontext.mcontext.frame,
+            )) |params| @call(.auto, sys_struct.do, params)
+            else |err| err;
+
+            syscall_logger.debug("syscall end {} {!}", .{code, ret});
+
             if (ret) |v| {
-                current_task.ucontext.uc_mcontext.eax = if (comptime @TypeOf(v) != void)
+                current_task.ucontext.mcontext.frame.eax = if (comptime @TypeOf(v) != void)
                     convert_ret(@TypeOf(v), v)
                 else
                     0;
-                current_task.ucontext.uc_mcontext.ebx = 0;
+                current_task.ucontext.mcontext.frame.ebx = 0;
             } else |e| if (errno.is_in_set(e, errno.Errno)) {
-                current_task.ucontext.uc_mcontext.ebx = errno.error_num(e);
+                current_task.ucontext.mcontext.frame.ebx = errno.error_num(e);
             } else syscall_logger.err("unhandled error: {s}", .{@errorName(e)});
         },
         .do_raw => @call(.auto, sys_struct.do_raw, .{}),
     }
-    
 }
 
 pub fn syscall_handler(_: interrupts.InterruptFrame) void {
     const current_task = scheduler.get_current_task();
-    const code: Code = std.meta.intToEnum(Code, current_task.ucontext.uc_mcontext.eax) catch {
-        syscall_logger.debug("Unknown call ({d})", .{current_task.ucontext.uc_mcontext.eax});
-        current_task.ucontext.uc_mcontext.ebx = errno.error_num(errno.Errno.ENOSYS);
+    const code: Code = std.meta.intToEnum(Code, current_task.ucontext.mcontext.frame.eax) catch {
+        syscall_logger.debug("Unknown call ({d})", .{current_task.ucontext.mcontext.frame.eax});
+        current_task.ucontext.mcontext.frame.ebx = errno.error_num(errno.Errno.ENOSYS);
         return;
     };
     switch (code) {

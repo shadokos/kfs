@@ -175,12 +175,11 @@ pub fn flush(self: *Self) WriteError!void {
 }
 
 pub fn write_block(self: *Self, block: usize, buffer: []const u8) WriteError!void {
-    return self.vfs.partition.write(
+    return self.vfs.partition.?.write(
         block * (self.vfs.block_size / blk.STANDARD_BLOCK_SIZE),
         self.vfs.block_size / blk.STANDARD_BLOCK_SIZE,
         buffer[0..],
     ) catch |e| {
-        std.log.warn("in write_block: {s}", .{@errorName(e)});
         return switch (e) {
             error.DeviceNotFound => WriteError.ENODEV,
             error.WriteProtected => WriteError.EPERM,
@@ -237,7 +236,7 @@ pub fn write_something(self: *Self, data: anytype, block: usize, offset: usize) 
 }
 
 pub fn read_block(self: *Self, block: usize, buffer: []u8) ReadError!void {
-    return self.vfs.partition.read(
+    return self.vfs.partition.?.read(
         block * (self.vfs.block_size / blk.STANDARD_BLOCK_SIZE),
         self.vfs.block_size / blk.STANDARD_BLOCK_SIZE,
         buffer[0..],
@@ -253,7 +252,7 @@ pub fn read_block(self: *Self, block: usize, buffer: []u8) ReadError!void {
 pub fn read_bytes(self: *Self, dst: []u8, block: usize, offset: usize) ReadError!void {
     if (dst.len % self.vfs.block_size == 0 and offset == 0) {
         for (0..dst.len / self.vfs.block_size) |i| {
-            try self.read_block(block + i, dst[i * self.vfs.block_size..][0..self.vfs.block_size]);
+            try self.read_block(block + i, dst[i * self.vfs.block_size ..][0..self.vfs.block_size]);
         }
         return;
     }

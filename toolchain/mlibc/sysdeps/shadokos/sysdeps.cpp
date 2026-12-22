@@ -5,30 +5,37 @@
 #include <mlibc/all-sysdeps.hpp>
 #include <stdint.h>
 #include <string.h>
+#include <array>
+#include <tuple>
 
 #include "include/abi-bits/fcntl.h"
 
 namespace {
 
-inline long sc(long n) { return __shadokos_syscall0(n); }
-template <typename A0> long sc(long n, A0 a0) { return __shadokos_syscall1(n, (long)a0); }
-template <typename A0, typename A1> long sc(long n, A0 a0, A1 a1) {
-	return __shadokos_syscall2(n, (long)a0, (long)a1);
+typedef size_t reg;
+
+template <size_t n, typename Indx = std::make_index_sequence<n>>
+long sc_internal(std::array<reg, n> converted) {
+    return [&]<std::size_t... I>(std::index_sequence<I...>) -> long {
+		std::array<size_t, 7> params{converted[I]...};
+    	return [&]<std::size_t... J>(std::index_sequence<J...>) -> long {
+			return __shadokos_syscall(params[J]...);
+    	}(std::make_index_sequence<7>{});
+    }(std::make_index_sequence<n>{});
 }
-template <typename A0, typename A1, typename A2> long sc(long n, A0 a0, A1 a1, A2 a2) {
-	return __shadokos_syscall3(n, (long)a0, (long)a1, (long)a2);
+
+template <size_t n, typename Indx = std::make_index_sequence<n>, typename Current, typename SizeIndx = std::make_index_sequence<sizeof(Current) / sizeof(reg) + !!(sizeof(Current) % sizeof(reg))>, typename... Args>
+long sc_internal(std::array<reg, n> converted, Current current, Args... args) {
+    return [&]<std::size_t... I>(std::index_sequence<I...>) -> long {
+    return [&]<std::size_t... B>(std::index_sequence<B...>) -> long {
+        return sc_internal(std::array<reg, n + sizeof...(B)>{converted[I]..., ((reg*)(&current))[sizeof...(B) - B - 1]...}, args...);
+    }(SizeIndx{});
+    }(Indx{});
 }
-template <typename A0, typename A1, typename A2, typename A3>
-long sc(long n, A0 a0, A1 a1, A2 a2, A3 a3) {
-	return __shadokos_syscall4(n, (long)a0, (long)a1, (long)a2, (long)a3);
-}
-template <typename A0, typename A1, typename A2, typename A3, typename A4>
-long sc(long n, A0 a0, A1 a1, A2 a2, A3 a3, A4 a4) {
-	return __shadokos_syscall5(n, (long)a0, (long)a1, (long)a2, (long)a3, (long)a4);
-}
-template <typename A0, typename A1, typename A2, typename A3, typename A4, typename A5>
-long sc(long n, A0 a0, A1 a1, A2 a2, A3 a3, A4 a4, A5 a5) {
-	return __shadokos_syscall6(n, (long)a0, (long)a1, (long)a2, (long)a3, (long)a4, (long)a5);
+
+template <typename... Args>
+long sc(size_t sys_id, Args... args) {
+	return sc_internal(std::array<reg, 1>{sys_id}, args...);
 }
 
 /* Only [-4095, -1] is an error: user addresses stay below 0xc0000000, so a
@@ -73,8 +80,10 @@ namespace mlibc {
 		__builtin_trap();
 	}
 
-	int Sysdeps<Isatty>::operator()(int) {
-		// No file descriptor layer yet: everything is the tty.
+	int Sysdeps<Isatty>::operator()(int fd) {
+		auto ret = sc(SYS_IOCTL, fd, 1, NULL);
+		if (int e = sc_error(ret); e)
+			return e;
 		return 0;
 	}
 
@@ -94,7 +103,8 @@ namespace mlibc {
 	}
 
 	int Sysdeps<AnonAllocate>::operator()(size_t size, void **pointer) {
-		long r = sc(SYS_MMAP, nullptr, size, PROT_READ | PROT_WRITE, kMapAnonymous | kMapPrivate, -1, 0);
+		const __mmap_params_t params = {nullptr, size, PROT_READ | PROT_WRITE, kMapAnonymous | kMapPrivate, -1, 0};
+		long r = sc(SYS_MMAP, &params);
 		if (int e = sc_error(r))
 			return e;
 		*pointer = reinterpret_cast<void *>(r);
@@ -106,7 +116,8 @@ namespace mlibc {
 	}
 
 	int Sysdeps<VmMap>::operator()(void *hint, size_t size, int prot, int flags, int fd, off_t offset, void **window) {
-		long r = sc(SYS_MMAP, hint, size, prot, translate_map_flags(flags), fd, offset);
+		const __mmap_params_t params = {hint, size, prot, translate_map_flags(flags), fd, offset};
+		long r = sc(SYS_MMAP, &params);
 		if (int e = sc_error(r))
 			return e;
 		*window = reinterpret_cast<void *>(r);
@@ -121,9 +132,12 @@ namespace mlibc {
 		return sc_error(sc(SYS_MPROTECT, pointer, size, prot));
 	}
 
-	int Sysdeps<Seek>::operator()(int, off_t, int, off_t *) {
-		// No file descriptor layer yet, nothing is seekable.
-		return ESPIPE;
+	int Sysdeps<Seek>::operator()(int fd, off_t off, int whence, off_t *dst) {
+		auto ret = sc(SYS_LSEEK, fd, off, whence);
+		if (int e = sc_error(ret); e)
+			return e;
+		*dst = ret;
+		return 0;
 	}
 
 	int Sysdeps<Close>::operator()(int fd) {
@@ -133,12 +147,39 @@ namespace mlibc {
 		return 0;
 	}
 
-	int Sysdeps<Open>::operator()(const char *path, int flags, unsigned int mode, int *result)
+	int Sysdeps<Openat>::operator()(int dirfd, const char *path, int flags, mode_t mode, int *result)
 	{
-		auto ret = sc(SYS_OPEN, path, flags, mode);
+		const shadokos_location_t location = {dirfd, path};
+
+		auto ret = sc(SYS_OPEN, location, flags, mode);
 		if (int e = sc_error(ret); e)
 			return e;
 		*result = ret;
+		return 0;
+	}
+
+	int Sysdeps<Open>::operator()(const char *path, int flags, unsigned int mode, int *result)
+	{
+		const shadokos_location_t location = {AT_FDCWD, path};
+
+		auto ret = sc(SYS_OPEN, location, flags, mode);
+		if (int e = sc_error(ret); e)
+			return e;
+		*result = ret;
+		return 0;
+	}
+
+	int Sysdeps<OpenDir>::operator()(const char *path, int *fd) {
+
+		return sysdep<Open>(path, O_DIRECTORY, 0, fd);
+	}
+
+	int
+	Sysdeps<ReadEntries>::operator()(int handle, void *buffer, size_t max_size, size_t *bytes_read) {
+		auto ret = sc(SYS_GETDENTS, handle, (size_t)buffer, (size_t)max_size);
+		if (int e = sc_error(ret); e)
+			return e;
+		*bytes_read = ret;
 		return 0;
 	}
 
@@ -163,12 +204,37 @@ namespace mlibc {
 	}
 
 	// Single-threaded for now: report a spurious wake-up instead of blocking
-	int Sysdeps<FutexWait>::operator()(int *, int, timespec const *) { return 0; }
+	int Sysdeps<FutexWait>::operator()(int *, int, timespec const *) {
+		return 0;
+	}
 
 	int Sysdeps<FutexWake>::operator()(int *, bool) { return 0; }
 
 	pid_t Sysdeps<GetPid>::operator()() { return sc(SYS_GETPID); }
 	pid_t Sysdeps<GetPpid>::operator()() { return sc(SYS_GETPPID); }
+
+
+    int Sysdeps<GetPgid>::operator()(pid_t pid, pid_t *out) {
+    	auto ret = sc(SYS_GETPGID, pid);
+    	if (int e = sc_error(ret); e)
+    		return e;
+    	*out = ret;
+    	return 0;
+    }
+
+    int Sysdeps<SetPgid>::operator()(pid_t pid, pid_t pgid) {
+    	auto ret = sc(SYS_SETPGID, pid, pgid);
+    	if (int e = sc_error(ret); e)
+    		return e;
+    	return 0;
+    }
+
+    int Sysdeps<Kill>::operator()(pid_t pid, int sig) {
+    	auto ret = sc(SYS_KILL, pid, sig);
+    	if (int e = sc_error(ret); e)
+    		return e;
+    	return 0;
+    }
 
 	int Sysdeps<GetCwd>::operator()(char *buf, size_t size) {
 		auto ret = sc(SYS_GETCWD, buf, size);
@@ -238,7 +304,8 @@ namespace mlibc {
 	}
 
 	int Sysdeps<Execve>::operator()(const char *path, char *const argv[], char *const envp[]) {
-		auto ret = sc(SYS_EXECVE, path, argv, envp);
+		shadokos_location_t location = {AT_FDCWD, path};
+		auto ret = sc(SYS_EXECVE, location, argv, envp);
 		if (int e = sc_error(ret); e)
 			return e;
 		return 0;
@@ -253,10 +320,22 @@ namespace mlibc {
 		return 0;
 	}
 
-	int Sysdeps<Stat>::operator()(fsfd_target fsfdt, int , const char *path, int flags, struct stat *statbuf) {
-		__ensure(!flags); // todo
-		__ensure(fsfdt == fsfd_target::path);
-		auto ret = sc(SYS_STAT, path, statbuf);
+	int Sysdeps<Stat>::operator()(fsfd_target fsfdt, int fd, const char *path, int flags, struct stat *statbuf) {
+		shadokos_location_t location = {AT_FDCWD, path};
+		switch (fsfdt) {
+			case fsfd_target::path:
+				location = {AT_FDCWD, path};
+				break;
+			case fsfd_target::fd:
+				location = {AT_EMPTY_PATH | fd, path};;
+				break;
+			case fsfd_target::fd_path:
+				location = {fd, path};
+				break;
+			default:
+				return ENOSYS;
+		}
+		auto ret = sc(SYS_STAT, location, statbuf, flags);
 		if (int e = sc_error(ret); e)
 			return e;
 		return 0;
@@ -322,10 +401,6 @@ int Sysdeps<Tcsetattr>::operator()(int fd, int optional_action, const struct ter
 		*sid = ret;
 		return 0;
 	}
-
-
-
-
 
 	int Sysdeps<SetUid>::operator()(uid_t id) {
 		auto ret = sc(SYS_SETUID, id);
@@ -428,16 +503,125 @@ int Sysdeps<Tcsetattr>::operator()(int fd, int optional_action, const struct ter
 	}
 
 	int Sysdeps<Link>::operator()(const char *old_path, const char *new_path) {
-		auto ret = sc(SYS_LINK, old_path, new_path);
+		shadokos_location_t old_location = {AT_FDCWD, old_path};
+		shadokos_location_t new_location = {AT_FDCWD, new_path};
+		auto ret = sc(SYS_LINK, old_location, new_location);
 		if (int e = sc_error(ret); e)
 			return e;
 		return 0;
 	}
 
-	int Sysdeps<Symlink>::operator()(const char *target_path, const char *link_path) {
-		auto ret = sc(SYS_SYMLINK, target_path, link_path);
+	int Sysdeps<Linkat>::operator()(int olddirfd, const char *old_path, int newdirfd, const char *new_path, int flags) {
+		shadokos_location_t old_location = {olddirfd, old_path};
+		shadokos_location_t new_location = {newdirfd, new_path};
+		auto ret = sc(SYS_LINK, old_location, new_location);
 		if (int e = sc_error(ret); e)
 			return e;
 		return 0;
 	}
+
+    int Sysdeps<Rmdir>::operator()(const char *path) {
+		shadokos_location_t location = {AT_FDCWD, path};
+    	auto ret = sc(SYS_UNLINK, location, true);
+		if (int e = sc_error(ret); e)
+			return e;
+		return 0;
+    }
+
+    int Sysdeps<Unlinkat>::operator()(int dfd, const char *path, int flags) {
+		shadokos_location_t location = {dfd, path};
+    	auto ret = sc(SYS_UNLINK, location, flags == AT_REMOVEDIR);
+		if (int e = sc_error(ret); e)
+			return e;
+		return 0;
+    }
+
+	int Sysdeps<Symlink>::operator()(const char *target_path, const char *link_path) {
+		shadokos_location_t location = {AT_FDCWD, link_path};
+		auto ret = sc(SYS_SYMLINK, target_path, location);
+		if (int e = sc_error(ret); e)
+			return e;
+		return 0;
+	}
+
+	int Sysdeps<Symlinkat>::operator()(const char *target_path, int dirfd, const char *link_path) {
+		shadokos_location_t location = {dirfd, link_path};
+		auto ret = sc(SYS_SYMLINK, target_path, location);
+		if (int e = sc_error(ret); e)
+			return e;
+		return 0;
+	}
+
+	int Sysdeps<Sigprocmask>::operator()(int how, const sigset_t *set, sigset_t *old) {
+		auto ret = sc(SYS_SIGPROCMASK, how, set, old);
+		if (int e = sc_error(ret); e)
+			return e;
+		return 0;
+	}
+
+    int Sysdeps<Access>::operator()(const char *path, int mode) {
+    	auto ret = sc(SYS_ACCESS, path, mode);
+    	if (int e = sc_error(ret); e)
+    		return e;
+    	return 0;
+    }
+
+    int Sysdeps<Readlink>::operator()(const char *path, void *buf, size_t bufsiz, ssize_t *len) {
+    	shadokos_location_t location = {AT_FDCWD, path};
+    	auto ret = sc(SYS_READLINK, location, buf, bufsiz);
+    	if (int e = sc_error(ret); e)
+    		return e;
+    	*len = ret;
+		return 0;
+    }
+
+    int Sysdeps<Readlinkat>::operator()(int dirfd, const char *path, void *buffer, size_t max_size, ssize_t *length) {
+    	shadokos_location_t location = {dirfd, path};
+    	auto ret = sc(SYS_READLINK, location, buffer, max_size);
+    	if (int e = sc_error(ret); e)
+    		return e;
+    	*length = ret;
+		return 0;
+    }
+
+    int Sysdeps<Chmod>::operator()(const char *pathname, mode_t mode) {
+    	shadokos_location_t location = {AT_FDCWD, pathname};
+    	auto ret = sc(SYS_CHMOD, location, mode);
+    	if(int e = sc_error(ret); e)
+    		return e;
+    	return 0;
+    }
+
+    int Sysdeps<Fchmod>::operator()(int fd, mode_t mode) {
+    	shadokos_location_t location = {fd | AT_EMPTY_PATH, NULL};
+    	auto ret = sc(SYS_CHMOD, location, mode);
+    	if(int e = sc_error(ret); e)
+    		return e;
+    	return 0;
+    }
+
+    int Sysdeps<Fchmodat>::operator()(int fd, const char *pathname, mode_t mode, int flags) {
+    	shadokos_location_t location = {fd, pathname};
+		if (flags & AT_EMPTY_PATH) {
+			location.fd |= AT_EMPTY_PATH;
+		}
+		__ensure(!(flags & ~AT_EMPTY_PATH));
+
+    	auto ret = sc(SYS_CHMOD, location, mode);
+    	if(int e = sc_error(ret); e)
+    		return e;
+    	return 0;
+    }
+
+    int Sysdeps<Fchownat>::operator()(int dirfd, const char *pathname, uid_t owner, gid_t group, int flags) {
+    	shadokos_location_t location = {dirfd, pathname};
+		if (flags & AT_EMPTY_PATH) {
+			location.fd |= AT_EMPTY_PATH;
+		}
+		__ensure(!(flags & ~AT_EMPTY_PATH));
+    	auto ret = sc(SYS_CHOWN, location, owner, group);
+    	if(int e = sc_error(ret); e)
+    		return e;
+    	return 0;
+    }
 }

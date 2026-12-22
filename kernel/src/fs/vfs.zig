@@ -9,6 +9,8 @@ const memory = @import("../memory.zig");
 const Errno = @import("../errno.zig").Errno;
 const scheduler = @import("../task/scheduler.zig");
 
+const Abi = @import("../abi.zig");
+
 const smallAlloc: std.mem.Allocator = @import("../memory.zig").smallAlloc.allocator();
 const bigAlloc: std.mem.Allocator = @import("../memory.zig").bigAlloc.allocator();
 
@@ -115,7 +117,7 @@ pub fn init() !void {
     try @import("file.zig").init_cache();
 }
 
-fn resolve_max_symlink(cwd: *Tnode, path: []const u8, max_symlink: usize, resolve_final_component : bool) !*Tnode {
+fn resolve_max_symlink(cwd: *Tnode, path: []const u8, max_symlink: usize, resolve_final_component: bool) !*Tnode {
     var it = std.fs.path.componentIterator(path) catch unreachable;
     var current_dentry = (if (it.root() == null) cwd else scheduler.get_current_task().root).get_ref();
     errdefer current_dentry.release();
@@ -145,7 +147,6 @@ pub fn resolve_at(cwd: *Tnode, path: []const u8) !*Tnode {
 pub fn resolve(path: []const u8) !*Tnode {
     return resolve_at(scheduler.get_current_task().cwd, path);
 }
-
 
 pub fn resolve_final_at(cwd: *Tnode, path: []const u8) !*Tnode {
     return resolve_max_symlink(cwd, path, 5, true); // todo: remove magic number

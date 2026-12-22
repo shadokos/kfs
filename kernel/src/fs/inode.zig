@@ -15,7 +15,7 @@ size: u64,
 uid: Uid,
 gid: Gid,
 mode: Mode,
-blocks : SuperBlock.BlockCount,
+blocks: SuperBlock.BlockCount,
 type_specific: TypeSpecificData,
 refs: usize = 0,
 
@@ -24,8 +24,8 @@ vtable: *const VTable,
 
 var cache: *SlabCache = undefined;
 
-pub const Uid = u16;
-pub const Gid = u16;
+pub const Uid = @import("../task/task.zig").TaskDescriptor.Uid;
+pub const Gid = @import("../task/task.zig").TaskDescriptor.Gid;
 
 const Self = @This();
 
@@ -167,7 +167,7 @@ pub fn destroy(self: *Self) void {
     cache.allocator().destroy(self);
 }
 
-pub fn open(self: *Self, options : File.Options) Error.open!*File {
+pub fn open(self: *Self, options: File.Options) Error.open!*File {
     const ret = try File.create();
     errdefer ret.destroy();
     ret.* = .{

@@ -13,13 +13,12 @@ pub const Error = error{ EIO, EINTR };
 /// A signal that would be thrown away rather than acted on. POSIX weighs this
 /// before stopping anyone.
 fn would_be_lost(task: *TaskDescriptor, id: signal.Id) bool {
-    if (task.signalManager.get_action(id).sa_handler == signal.SIG_IGN) return true;
-    const bit = @as(signal.SigSet, 1) << @intCast(@intFromEnum(id));
-    return task.ucontext.uc_sigmask & bit != 0;
+    if (task.signalManager.get_action(id).handler == signal.SIG_IGN) return true;
+    return task.ucontext.sigmask.is_set(id);
 }
 
 fn raise(task: *TaskDescriptor, id: signal.Id) void {
-    _ = task_set.send_signal_to_group(task.pgid, signal.siginfo_t.init(.{ .kernel = id }));
+    _ = task_set.send_signal_to_group(task.pgid, signal.Siginfo.init(.{ .kernel = id }));
 }
 
 /// Whether this terminal governs the caller at all, and whether the caller is
@@ -46,7 +45,7 @@ pub fn check_read(terminal: *TtyStruct, task: *TaskDescriptor) Error!void {
 /// refuses, a write goes through: the asymmetry is in the spec.
 pub fn check_write(terminal: *TtyStruct, task: *TaskDescriptor) Error!void {
     if (!background(terminal, task)) return;
-    if (!terminal.config.c_lflag.TOSTOP) return;
+    if (!terminal.config.lflag.TOSTOP) return;
     if (would_be_lost(task, .SIGTTOU)) return;
     if (task_set.is_orphaned_group(task.pgid)) return error.EIO;
 

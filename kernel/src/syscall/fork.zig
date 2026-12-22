@@ -15,11 +15,11 @@ fn exec_child(_: usize) u8 {
     const current_task = scheduler.get_current_task();
     if (current_task.vm) |vm|
         vm.transfer();
-    const frame = current_task.ucontext.uc_mcontext;
+    const frame = current_task.ucontext.mcontext.frame;
     scheduler.exit_critical();
-    for (current_task.files.files[0..], 0..) |f,i| {
+    for (current_task.files.files[0..], 0..) |f, i| {
         if (f) |g|
-        std.log.debug("fork: opened fd: {} {}", .{i, g.inode.ino});
+            std.log.debug("fork: opened fd: {} {}", .{ i, g.inode.ino });
     }
     interrupts.ret_from_interrupt(&frame);
 }
@@ -28,7 +28,7 @@ pub fn do_raw() void {
     const current_task = scheduler.get_current_task();
 
     const new_task = task_set.create_task() catch |e| {
-        current_task.ucontext.uc_mcontext.ebx = @intFromError(switch (e) {
+        current_task.ucontext.mcontext.frame.ebx = @intFromError(switch (e) {
             error.TooMuchProcesses => Errno.EAGAIN,
             error.OutOfMemory, error.ENOMEM => Errno.ENOMEM,
         });
@@ -40,11 +40,11 @@ pub fn do_raw() void {
     new_task.ucontext = current_task.ucontext;
     new_task.tls_base = current_task.tls_base;
 
-    new_task.ucontext.uc_mcontext.eax = 0;
-    new_task.ucontext.uc_mcontext.ebx = 0;
+    new_task.ucontext.mcontext.frame.eax = 0;
+    new_task.ucontext.mcontext.frame.ebx = 0;
 
-    current_task.ucontext.uc_mcontext.eax = @bitCast(new_task.pid);
-    current_task.ucontext.uc_mcontext.ebx = 0;
+    current_task.ucontext.mcontext.frame.eax = @bitCast(new_task.pid);
+    current_task.ucontext.mcontext.frame.ebx = 0;
 
     std.log.debug("parent pid: {}", .{current_task.pid});
     std.log.debug("child pid: {}", .{new_task.pid});

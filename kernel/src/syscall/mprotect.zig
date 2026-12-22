@@ -24,8 +24,8 @@ pub fn do(addr: *allowzero void, len: usize, prot: Prot) !void {
     var previous: usize = first_page;
     while (it.next()) |region| {
         if (previous != region.begin or
-            (prot.PROT_WRITE and !region.flags.may_write) or
-            (prot.PROT_READ and !region.flags.may_read))
+            (prot.Write and !region.flags.may_write) or
+            (prot.Read and !region.flags.may_read))
             return Errno.ENOMEM; // range cover pages which are not mapped or invalid
         previous = region.begin + region.len;
     } else {
@@ -36,8 +36,8 @@ pub fn do(addr: *allowzero void, len: usize, prot: Prot) !void {
     it = vm.regions.get_range_iterator(first_page, npage);
     while (it.next()) |region| {
         const isolated = vm.isolate_region(region, first_page, npage) catch @panic("todo");
-        isolated.flags.write = prot.PROT_WRITE;
-        isolated.flags.read = prot.PROT_READ;
+        isolated.flags.write = prot.Write;
+        isolated.flags.read = prot.Read;
         isolated.flush();
     }
 }

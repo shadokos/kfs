@@ -68,7 +68,9 @@ pub fn init_create(self: *Self, vfs: VfsInode, type_specific: VfsSuperblock.Type
         .Link => try self.init_symlink(&ext2_inode, type_specific.Link),
         .Block => try self.init_block(&ext2_inode, type_specific.Block),
         .Character => try self.init_char(&ext2_inode, type_specific.Character),
-        .Fifo => {self.vfs.type_specific = .{ .Fifo = null };},
+        .Fifo => {
+            self.vfs.type_specific = .{ .Fifo = null };
+        },
         .Socket => {},
     }
     try self.superblock().writeInode(self.vfs.ino, ext2_inode);
@@ -82,8 +84,8 @@ pub fn fetch(self: *Self) (Superblock.ReadError || error{ENOMEM})!void {
     self.triply_indirect_pointer = ext2_ino.triply_indirect_pointer;
     self.vfs.size = (@as(u64, @intCast(ext2_ino.upper_file_size)) << 32) | @as(u64, @intCast(ext2_ino.lower_size));
     self.vfs.hard_links = ext2_ino.hard_links;
-    self.vfs.uid = ext2_ino.uid;
-    self.vfs.gid = ext2_ino.uid;
+    self.vfs.uid = @enumFromInt(ext2_ino.uid);
+    self.vfs.gid = @enumFromInt(ext2_ino.gid);
     self.vfs.blocks = ext2_ino.sectors;
     self.vfs.mode = ext2_ino.mode.to_vfs() orelse return error.EIO;
     self.vfs.type_specific = switch (self.vfs.mode.type) {
@@ -103,8 +105,8 @@ pub fn flush(self: *Self) (Superblock.ReadError || Superblock.WriteError)!void {
     ext2_ino.upper_file_size = @intCast(self.vfs.size >> 32);
     ext2_ino.hard_links = self.vfs.hard_links;
     ext2_ino.sectors = self.vfs.blocks;
-    ext2_ino.uid = self.vfs.uid;
-    ext2_ino.gid = self.vfs.gid;
+    ext2_ino.uid = @intCast(@as(i32, @intFromEnum(self.vfs.uid)));
+    ext2_ino.gid = @intCast(@as(i32, @intFromEnum(self.vfs.gid)));
     ext2_ino.mode = ext2.Inode.Mode.from_vfs(self.vfs.mode) orelse @panic("todo");
     try switch (self.vfs.mode.type) {
         .Directory => self.flush_regular(&ext2_ino),
@@ -151,6 +153,7 @@ pub fn resolve_block_address(self: *Self, file_block: usize) Superblock.ReadErro
 }
 
 fn find_in_table(self: *Self, file_block: usize, table: ext2.BlockAddress, indirection: u8) Superblock.ReadError!ext2.BlockAddress {
+    if(table == 0) @panic("table == 0");
     const pointer_per_block = self.superblock().vfs.block_size / 4;
     const pointer_per_table = std.math.pow(usize, pointer_per_block, indirection);
     const next_table = try self.superblock().read_something(
@@ -192,6 +195,8 @@ fn truncate_table(self: *Self, file_block: usize, table_address: ext2.BlockAddre
                 address.* = 0;
             }
         }
+
+        try self.superblock().write_block(table_address, std.mem.sliceAsBytes(table));
     }
     if (file_block == 0) {
         try self.free_block(table_address);
@@ -244,16 +249,17 @@ fn expand_table(self: *Self, first_data_block: usize, last_data_block: usize, ta
 
     try self.superblock().read_block(table_address, std.mem.sliceAsBytes(table));
 
-    if (indirection != 0) {
-        const pointer_per_table = std.math.pow(usize, pointer_per_block, indirection);
-        const first_index = first_data_block / pointer_per_table;
-        const last_index = @min(std.math.divCeil(usize, last_data_block, pointer_per_table) catch unreachable, pointer_per_block);
-        for (0.., table[first_index..last_index]) |i, *address| {
-            const next_first_data_block = if (i == 0) first_data_block % pointer_per_table else 0;
-            const next_last_data_block = if (i == last_index - 1) last_data_block % pointer_per_table else pointer_per_table;
-            if (address.* == 0) {
-                address.* = try self.alloc_block();
-            }
+    const pointer_per_table = std.math.pow(usize, pointer_per_block, indirection - 1);
+    const first_index = first_data_block / pointer_per_table;
+    const last_index = @min(std.math.divCeil(usize, last_data_block, pointer_per_table) catch unreachable, pointer_per_block);
+    for (first_index.., table[first_index..last_index]) |i, *address| {
+        const current = i * pointer_per_table;
+        const next_first_data_block = @max(current, first_data_block) - current;
+        const next_last_data_block = @min(current + pointer_per_table, last_data_block) - current;
+        if (address.* == 0) {
+            address.* = try self.alloc_block();
+        }
+        if (indirection > 1) {
             try self.expand_table(
                 next_first_data_block,
                 next_last_data_block,
@@ -262,6 +268,8 @@ fn expand_table(self: *Self, first_data_block: usize, last_data_block: usize, ta
             );
         }
     }
+
+    try self.superblock().write_block(table_address, std.mem.sliceAsBytes(table));
 }
 
 fn truncate_expand(self: *Self, new_block_count: u32) Superblock.AllocationError!void {
@@ -284,6 +292,7 @@ fn truncate_expand(self: *Self, new_block_count: u32) Superblock.AllocationError
     last_data_block -|= 12;
     if (first_data_block < pointer_per_block and last_data_block > 0) {
         if (self.singly_indirect_pointer == 0) {
+            std.log.debug("ALLOC SINGLY INDIRECT", .{});
             self.singly_indirect_pointer = try self.alloc_block();
         }
         try self.expand_table(first_data_block, last_data_block, self.singly_indirect_pointer, 1);
@@ -291,6 +300,7 @@ fn truncate_expand(self: *Self, new_block_count: u32) Superblock.AllocationError
     first_data_block -|= pointer_per_block;
     last_data_block -|= pointer_per_block;
     if (first_data_block < pointer_per_double_block and last_data_block > 0) {
+        std.log.debug("ALLOC DOUBLY INDIRECT", .{});
         if (self.doubly_indirect_pointer == 0) {
             self.doubly_indirect_pointer = try self.alloc_block();
         }
@@ -335,7 +345,7 @@ pub fn truncate(self: *Self, new_size: u64) Superblock.AllocationError!void {
         try self.truncate_shrink(new_block_count);
     }
 
-    if (current_size > new_size) {
+    if (current_size > new_size and new_size % block_size != 0) {
         const file_block: usize = @intCast(new_size / block_size);
         const chunk_begin: usize = @intCast(new_size % block_size);
         const chunk_end: usize = block_size;

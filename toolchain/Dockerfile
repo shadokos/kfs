@@ -48,6 +48,7 @@ RUN	cd $BINUTILS_BASE/; \
 		--target=$TARGET \
 		--prefix=/usr \
 		--with-sysroot="${SYSROOT_DIR}" \
+        --with-arch=i686 \
 		--disable-werror \
 		--enable-default-execstack=no; \
 	make -j$(nproc); \
@@ -83,6 +84,7 @@ RUN --mount=type=cache,id=gcc-build,target=$GCC_BASE/build,sharing=locked \
         --target=$TARGET \
         --prefix=/usr \
         --with-sysroot="${SYSROOT_DIR}" \
+        --with-arch=i686 \
         --enable-languages=c,c++ \
         --enable-threads=posix \
         --disable-multilib \
@@ -114,6 +116,82 @@ RUN --mount=type=cache,id=gcc-build,target=$GCC_BASE/build,sharing=locked \
 	make -j$(nproc) all-target-libstdc++-v3; \
 	DESTDIR="${TOOLCHAIN_DIR}" make install-target-libstdc++-v3
 
+FROM base as hosted-binutils
+
+ARG BINUTILS_VERSION=2.47
+ARG BINUTILS_URL="https://ftp.gnu.org/gnu/binutils/binutils-$BINUTILS_VERSION.tar.xz"
+ARG BINUTILS_BASE="binutils-$BINUTILS_VERSION"
+ARG BINUTILS_PATCH="patch_binutils2.diff"
+
+RUN curl $BINUTILS_URL -o $BINUTILS_BASE.tar.xz; \
+    tar xf $BINUTILS_BASE.tar.xz $BINUTILS_BASE
+
+COPY $BINUTILS_PATCH /src
+
+COPY --from=libs ${TOOLCHAIN_DIR} ${TOOLCHAIN_DIR}
+COPY --from=libs ${SYSROOT_DIR} ${SYSROOT_DIR}
+
+RUN patch -p1 -d $BINUTILS_BASE < $BINUTILS_PATCH
+
+ENV PATH=${TOOLCHAIN_DIR}/usr/bin:$PATH
+
+RUN	cd $BINUTILS_BASE/; \
+	mkdir build; \
+	cd build; \
+	../configure \
+		--host=$TARGET \
+		--target=$TARGET \
+		--prefix=/usr \
+		--with-sysroot=/ \
+        --with-arch=i686 \
+		--with-build-sysroot="${SYSROOT_DIR}" \
+		--disable-werror \
+		--enable-default-execstack=no; \
+	make -j$(nproc); \
+	DESTDIR="${SYSROOT_DIR}" make install-strip
+
+
+FROM hosted-binutils AS hosted-gcc
+
+ARG GCC_VERSION=16.2.0
+ARG GCC_URL="https://ftp.gnu.org/gnu/gcc/gcc-$GCC_VERSION/gcc-$GCC_VERSION.tar.xz"
+ARG GCC_BASE="gcc-$GCC_VERSION"
+ARG GCC_PATCH="patch_gcc.diff"
+
+RUN curl $GCC_URL -o $GCC_BASE.tar.xz; \
+    tar xf $GCC_BASE.tar.xz $GCC_BASE
+
+COPY $GCC_PATCH /src
+
+RUN patch -p1 -d $GCC_BASE < $GCC_PATCH
+
+ENV PATH=$TOOLCHAIN_DIR/usr/bin:$PATH
+
+RUN (cd $GCC_BASE; ./contrib/download_prerequisites)
+
+COPY patch_gcc2.diff /src
+RUN patch -p1 -d $GCC_BASE < patch_gcc2.diff
+
+RUN --mount=type=cache,id=hosted-gcc-build,target=$GCC_BASE/build,sharing=locked \
+    cd $GCC_BASE/build && \
+    export gcc_cv_func_mmap_file=no; ../configure  \
+		--host=$TARGET \
+        --target=$TARGET \
+        --with-arch=i686 \
+        --prefix=/usr  \
+        --with-sysroot=/ \
+        --with-build-sysroot="${SYSROOT_DIR}" \
+        --enable-languages=c,c++ \
+        --enable-threads=posix \
+        --disable-multilib \
+        --enable-shared \
+        --enable-host-shared #&&
+
+RUN --mount=type=cache,id=hosted-gcc-build,target=$GCC_BASE/build,sharing=locked \
+        cd $GCC_BASE/build && export gcc_cv_func_mmap_file=no && make -j$(nproc) all-gcc all-target-libgcc # &&
+RUN --mount=type=cache,id=hosted-gcc-build,target=$GCC_BASE/build,sharing=locked \
+        cd $GCC_BASE/build && DESTDIR="${SYSROOT_DIR}" make install-strip-gcc install-strip-target-libgcc
+
 
 FROM base
 COPY --from=libs ${TOOLCHAIN_DIR} ${TOOLCHAIN_DIR}
@@ -122,4 +200,7 @@ COPY --from=zig /zig /zig
 ENV PATH=${TOOLCHAIN_DIR}/usr/bin:/zig:$PATH
 RUN mkdir /mount
 WORKDIR /mount
+RUN apt install yacc
 CMD i686-shadokos-gcc
+
+

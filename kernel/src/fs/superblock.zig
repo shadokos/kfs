@@ -18,7 +18,7 @@ max_name: usize,
 
 uuid: ?UUID,
 
-partition: *Partition,
+partition: ?*Partition,
 vtable: *const VTable,
 cache: InodeCache,
 

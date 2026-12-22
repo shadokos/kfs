@@ -39,7 +39,7 @@ pub fn toggle_first_unset(self: Self) ?usize {
             inline for (0..@bitSizeOf(StoreType)) |bit| {
                 if ((e.* >> bit) & 1 == 0) {
                     e.* |= (1 << bit);
-                    return (i << std.math.log2(@bitSizeOf(StoreType))) | @as(std.math.Log2Int(BitIndex), @truncate(bit));
+                    return i * @bitSizeOf(StoreType) + bit;
                 }
             }
         }

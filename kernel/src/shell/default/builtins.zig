@@ -306,9 +306,9 @@ pub fn wait(shell: anytype, _: [][]u8) CmdError!void {
         &status,
         null,
         .{
-            .WNOHANG = true,
-            .WCONTINUED = true,
-            .WUNTRACED = true,
+            .Nohang = true,
+            .Continued = true,
+            .Untraced = true,
         },
     ) catch |e| {
         printk("wait error: {s}", .{@errorName(e)});
@@ -824,10 +824,10 @@ pub fn mknod(shell: anytype, args: [][]u8) CmdError!void {
     };
 
     const inode = try translate_errno(shell, switch (args[2][0]) {
-        'b' => dir_tnode.inode.superblock.create_inode(0, 0, .{ .type = .Block }, .{
+        'b' => dir_tnode.inode.superblock.create_inode(@enumFromInt(0), @enumFromInt(0), .{ .type = .Block }, .{
             .Block = .{ .major = major, .minor = minor },
         }),
-        'c' => dir_tnode.inode.superblock.create_inode(0, 0, .{ .type = .Character }, .{ .Character = .{
+        'c' => dir_tnode.inode.superblock.create_inode(@enumFromInt(0), @enumFromInt(0), .{ .type = .Character }, .{ .Character = .{
             .major = major,
             .minor = minor,
         } }),
@@ -899,9 +899,9 @@ pub fn ttyread(shell: anytype, args: [][]u8) CmdError!void {
     defer t.set_termios(saved);
 
     var raw = saved;
-    raw.c_lflag.ICANON = false;
-    raw.c_cc[@intFromEnum(termios.cc_index.VMIN)] = vmin;
-    raw.c_cc[@intFromEnum(termios.cc_index.VTIME)] = vtime;
+    raw.lflag.ICANON = false;
+    raw.cc[@intFromEnum(termios.termios.cc_index.VMIN)] = vmin;
+    raw.cc[@intFromEnum(termios.termios.cc_index.VTIME)] = vtime;
     t.set_termios(raw);
 
     shell.print("MIN={d} TIME={d}, reading up to {d} bytes\n", .{ vmin, vtime, count });
@@ -935,7 +935,7 @@ pub fn stty(shell: anytype, args: [][]u8) CmdError!void {
     const file = try translate_errno(shell, tnode.inode.open(.{}));
     defer file.close() catch {};
 
-    var attr: termios.abi.Termios = undefined;
+    var attr: termios.termios = undefined;
     _ = try translate_errno(
         shell,
         file.ioctl(@intFromEnum(control.Request.TCGETS), @intFromPtr(&attr)),
@@ -943,17 +943,17 @@ pub fn stty(shell: anytype, args: [][]u8) CmdError!void {
 
     if (args.len == 3) {
         if (std.mem.eql(u8, args[2], "raw")) {
-            attr.c_lflag.ICANON = false;
-            attr.c_lflag.ECHO = false;
-            attr.c_cc[@intFromEnum(termios.cc_index.VMIN)] = 1;
-            attr.c_cc[@intFromEnum(termios.cc_index.VTIME)] = 0;
+            attr.lflag.ICANON = false;
+            attr.lflag.ECHO = false;
+            attr.cc[@intFromEnum(termios.termios.cc_index.VMIN)] = 1;
+            attr.cc[@intFromEnum(termios.termios.cc_index.VTIME)] = 0;
         } else if (std.mem.eql(u8, args[2], "sane")) {
-            attr = termios.to_abi(.{});
+            attr = .{};
         } else if (std.mem.eql(u8, args[2], "nolocal")) {
             // A line with a carrier to lose, so a disconnect means something.
-            attr.c_cflag.CLOCAL = false;
+            attr.cflag.CLOCAL = false;
         } else if (std.mem.eql(u8, args[2], "local")) {
-            attr.c_cflag.CLOCAL = true;
+            attr.cflag.CLOCAL = true;
         } else return CmdError.InvalidParameter;
 
         _ = try translate_errno(
@@ -963,16 +963,16 @@ pub fn stty(shell: anytype, args: [][]u8) CmdError!void {
     }
 
     shell.print("iflag {b:0>12} oflag {b:0>8} lflag {b:0>10}\n", .{
-        @as(u12, @truncate(@as(u32, @bitCast(attr.c_iflag)))),
-        @as(u8, @truncate(@as(u32, @bitCast(attr.c_oflag)))),
-        @as(u10, @truncate(@as(u32, @bitCast(attr.c_lflag)))),
+        @as(u12, @truncate(@as(u32, @bitCast(attr.iflag)))),
+        @as(u8, @truncate(@as(u32, @bitCast(attr.oflag)))),
+        @as(u10, @truncate(@as(u32, @bitCast(attr.lflag)))),
     });
     shell.print("icanon {} echo {} isig {} vmin {d} vtime {d}\n", .{
-        attr.c_lflag.ICANON,
-        attr.c_lflag.ECHO,
-        attr.c_lflag.ISIG,
-        attr.c_cc[@intFromEnum(termios.cc_index.VMIN)],
-        attr.c_cc[@intFromEnum(termios.cc_index.VTIME)],
+        attr.lflag.ICANON,
+        attr.lflag.ECHO,
+        attr.lflag.ISIG,
+        attr.cc[@intFromEnum(termios.termios.cc_index.VMIN)],
+        attr.cc[@intFromEnum(termios.termios.cc_index.VTIME)],
     });
 }
 
@@ -1028,14 +1028,14 @@ pub fn ctty(shell: anytype, args: [][]u8) CmdError!void {
     path[args[1].len] = 0;
 
     const no_ctty = args.len == 3 and std.mem.eql(u8, args[2], "noctty");
-    const fd = open.do(@ptrCast(&path), .{
+    const fd = open.do(.{.fd = .Cwd, .path = @ptrCast(&path)}, .{
         .openMode = .read_write,
         .no_controlling_tty = no_ctty,
     }, .{}) catch |e| {
         utils.print_error(shell, "open: {s}", .{@errorName(e)});
         return CmdError.OtherError;
     };
-    shell.print("fd {d}\n", .{fd});
+    shell.print("fd {d}\n", .{fd.unwrap() catch unreachable});
 }
 
 /// Send a control request to an open path, as userspace reaches tcgetsid.

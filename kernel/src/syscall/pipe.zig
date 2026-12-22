@@ -9,17 +9,22 @@ const vfs = @import("../fs/vfs.zig");
 pub fn do(pair: *[2]FileSet.Fd) !void {
     const task = scheduler.get_current_task();
     // todo: uid, gid
-    const inode = try task.cwd.inode.superblock.create_inode(@intCast(task.uid), @intCast(task.gid), .{
-        .type = .Fifo,
-        .owner = .{
-            .read = true,
-            .write = true,
+    const inode = try task.cwd.inode.superblock.create_inode(
+        task.uid,
+        task.gid,
+        .{
+            .type = .Fifo,
+            .owner = .{
+                .read = true,
+                .write = true,
+            },
         },
-    }, .{
-        .Fifo = {},
-    },);
+        .{
+            .Fifo = {},
+        },
+    );
     defer inode.release();
-    pair[0] = try task.files.add(try inode.open(.{.read = true}), 0);
+    pair[0] = try task.files.add(try inode.open(.{ .read = true }), .First, .{});
     errdefer task.files.remove(pair[0]) catch @panic("todo");
-    pair[1] = try task.files.add(try inode.open(.{.write = true}), 0);
+    pair[1] = try task.files.add(try inode.open(.{ .write = true }), .First, .{});
 }

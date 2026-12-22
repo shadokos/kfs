@@ -1,6 +1,7 @@
 #ifndef _ABIBITS_STAT_H
 #define _ABIBITS_STAT_H
 
+#include "abi-bits/abi.h"
 #include <abi-bits/uid_t.h>
 #include <abi-bits/gid_t.h>
 #include <bits/off_t.h>
@@ -23,21 +24,19 @@
 #define S_IFLNK 0x0A000
 #define S_IFSOCK 0x0C000
 
-#define S_IRWXU 0700
-#define S_IRUSR 0400
-#define S_IWUSR 0200
-#define S_IXUSR 0100
-#define S_IRWXG 070
-#define S_IRGRP 040
-#define S_IWGRP 020
-#define S_IXGRP 010
-#define S_IRWXO 07
-#define S_IROTH 04
-#define S_IWOTH 02
-#define S_IXOTH 01
-#define S_ISUID 04000
-#define S_ISGID 02000
-#define S_ISVTX 01000
+#define S_IRWXU _SET_S_IUSER(S_I_PERM_EXECUTE | S_I_PERM_READ | S_I_PERM_WRITE)
+#define S_IRUSR _SET_S_IUSER(S_I_PERM_READ)
+#define S_IWUSR _SET_S_IUSER(S_I_PERM_WRITE)
+#define S_IXUSR _SET_S_IUSER(S_I_PERM_EXECUTE)
+#define S_IRWXG _SET_S_IGROUP(S_I_PERM_EXECUTE | S_I_PERM_READ | S_I_PERM_WRITE)
+#define S_IRGRP _SET_S_IGROUP(S_I_PERM_READ)
+#define S_IWGRP _SET_S_IGROUP(S_I_PERM_WRITE)
+#define S_IXGRP _SET_S_IGROUP(S_I_PERM_EXECUTE)
+#define S_IRWXO _SET_S_IOTHER(S_I_PERM_EXECUTE | S_I_PERM_READ | S_I_PERM_WRITE)
+#define S_IROTH _SET_S_IOTHER(S_I_PERM_READ)
+#define S_IWOTH _SET_S_IOTHER(S_I_PERM_WRITE)
+#define S_IXOTH _SET_S_IOTHER(S_I_PERM_EXECUTE)
+
 
 #define S_IREAD  S_IRUSR
 #define S_IWRITE S_IWUSR
@@ -47,26 +46,7 @@
 extern "C" {
 #endif
 
-struct stat {
-	uint32_t st_dev;
-	uint32_t st_ino;
-	mode_t st_mode;
-	uint32_t st_nlink;
-	uint32_t st_uid;
-	uint32_t st_gid;
-	dev_t st_rdev;
-	//	dev_t __pad1;
-	uint64_t st_size;
-	//	blksize_t st_blksize;
-	//	int __pad2;
-	//	blkcnt_t st_blocks;
-	struct timespec st_atim;
-	struct timespec st_mtim;
-	struct timespec st_ctim;
-	blksize_t st_blksize;
-	blkcnt_t st_blocks;
-	//	int __pad3[2];
-};
+
 
 #if defined(_DEFAULT_SOURCE) || defined(_LARGEFILE64_SOURCE)
 #define stat64 stat

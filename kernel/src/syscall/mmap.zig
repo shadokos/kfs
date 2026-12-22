@@ -6,19 +6,29 @@ const VirtualSpace = @import("../memory/virtual_space.zig").VirtualSpace;
 const regions = @import("../memory/regions.zig");
 const RegionSet = @import("../memory/region_set.zig").RegionSet;
 const tty = @import("../tty/tty.zig");
+const Abi = @import("../abi.zig");
 
 pub const Id = 12;
 
 pub const Prot = packed struct(u32) {
-    PROT_READ: bool = false,
-    PROT_WRITE: bool = false,
-    PROT_EXEC: bool = false,
+    Read: bool = false,
+    Write: bool = false,
+    Exec: bool = false,
     _unused: u29 = 0,
+
+    pub const abi = Abi.Make(Prot, .{ .orable = .{
+        .prefix = "PROT_",
+    } });
 };
 
 const Privacy = enum(u2) {
     Private = 0b01,
     Shared = 0b10,
+
+    pub const abi = Abi.Make(Privacy, .{ .@"enum" = .{
+        .prefix = "MAP_",
+        .shift = @bitOffsetOf(Flags, "privacy"),
+    } });
 };
 
 pub const Flags = packed struct(u32) {
@@ -27,6 +37,10 @@ pub const Flags = packed struct(u32) {
     fixed: bool = false, // todo: implement this flag
     noreplace: bool = false,
     _unused: u27 = 0,
+
+    pub const abi = Abi.Make(Flags, .{ .orable = .{
+        .prefix = "MAP_",
+    } });
 };
 
 fn create_anonymous_mapping(addr: ?*void, len: usize, prot: Prot, flags: Flags) !*allowzero void {
@@ -45,8 +59,8 @@ fn create_anonymous_mapping(addr: ?*void, len: usize, prot: Prot, flags: Flags) 
     region.flags.may_read = true;
     region.flags.may_write = true;
 
-    region.flags.read = prot.PROT_READ or prot.PROT_EXEC or prot.PROT_WRITE;
-    region.flags.write = prot.PROT_WRITE;
+    region.flags.read = prot.Read or prot.Exec or prot.Write;
+    region.flags.write = prot.Write;
 
     regions.VirtuallyContiguousRegion.init(region, .{
         .private = flags.privacy == .Private,
@@ -68,14 +82,28 @@ fn create_anonymous_mapping(addr: ?*void, len: usize, prot: Prot, flags: Flags) 
     return @ptrFromInt(region.begin * paging.page_size);
 }
 
+const Params = extern struct {
+    addr: ?*void,
+    len: usize,
+    prot: Prot,
+    flags: Flags,
+    fildes: i32,
+    off: i64,
+
+    pub const abi = Abi.Make(@This(), .{ .@"struct" = .{
+        .name = "__mmap_params",
+        .typedef = "__mmap_params_t",
+        .prefix = "",
+    } });
+};
+
 //void *addr, size_t len, int prot, int flags, int fildes, off_t off
-pub fn do(addr: ?*void, len: usize, prot: Prot, flags: Flags, fildes: i32, off: isize) !*allowzero void {
-    _ = fildes;
-    _ = off;
+pub fn do(params : *Params) !*allowzero void {
     // todo : sanitize input
 
-    return if (flags.anonymous)
-        create_anonymous_mapping(addr, len, prot, flags)
+    std.log.debug("{}",.{params.*});
+    return if (params.flags.anonymous)
+        create_anonymous_mapping(params.addr, params.len, params.prot, params.flags)
     else
         @panic("file mapping not implemented yet");
 }
